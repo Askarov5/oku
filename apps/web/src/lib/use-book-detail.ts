@@ -1,15 +1,10 @@
 "use client";
 
-import type { BookPage, IngestionJob, Unit } from "@oku/db";
-import type { LibraryBook } from "./catalog";
+import type { IngestionJob } from "@oku/db";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import type { BookDetail } from "./book-detail";
 
-export interface BookDetail {
-  book: LibraryBook;
-  pages: BookPage[];
-  jobs: IngestionJob[];
-  units: Unit[];
-}
+export type { BookDetail, BookPageSummary } from "./book-detail";
 
 export interface BookDetailState {
   data: BookDetail | null;
@@ -35,6 +30,80 @@ interface Entry {
   /** Bumped on a forced refresh so an older poll cannot overwrite newer data. */
   generation: number;
 }
+
+const stamp = (value: Date | string | null | undefined): string => {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  return value ?? "";
+};
+
+/** True when a poll would not change navigation, status, or special-page text. */
+const sameBookDetail = (current: BookDetail, next: BookDetail): boolean => {
+  if (
+    stamp(current.book.updatedAt) !== stamp(next.book.updatedAt) ||
+    current.book.status !== next.book.status ||
+    current.book.bodyConversionQueued !== next.book.bodyConversionQueued ||
+    current.book.title !== next.book.title
+  ) {
+    return false;
+  }
+  if (current.pages.length !== next.pages.length) {
+    return false;
+  }
+  for (let index = 0; index < current.pages.length; index += 1) {
+    const left = current.pages[index];
+    const right = next.pages[index];
+    if (
+      !left ||
+      !right ||
+      left.pageNumber !== right.pageNumber ||
+      left.status !== right.status ||
+      left.stage !== right.stage ||
+      left.pageRole !== right.pageRole ||
+      left.updatedAt !== right.updatedAt
+    ) {
+      return false;
+    }
+  }
+  if (current.jobs.length !== next.jobs.length) {
+    return false;
+  }
+  for (let index = 0; index < current.jobs.length; index += 1) {
+    const left: IngestionJob | undefined = current.jobs[index];
+    const right: IngestionJob | undefined = next.jobs[index];
+    if (
+      !left ||
+      !right ||
+      left.id !== right.id ||
+      left.status !== right.status ||
+      left.completedPages !== right.completedPages ||
+      left.failedPages !== right.failedPages ||
+      stamp(left.updatedAt) !== stamp(right.updatedAt)
+    ) {
+      return false;
+    }
+  }
+  if (current.outline.units.length !== next.outline.units.length) {
+    return false;
+  }
+  for (let index = 0; index < current.outline.units.length; index += 1) {
+    const left = current.outline.units[index];
+    const right = next.outline.units[index];
+    if (
+      !left ||
+      !right ||
+      left.orderIndex !== right.orderIndex ||
+      left.header.title !== right.header.title ||
+      left.header.pageStart !== right.header.pageStart ||
+      left.header.pageEnd !== right.header.pageEnd ||
+      left.header.kind !== right.header.kind
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
 
 const POLL_MS = 4000;
 const STALE_MS = 2000;
@@ -88,14 +157,25 @@ const fetchBook = (bookId: string, force = false): Promise<void> => {
   }
   const handle: { request: Promise<void> | null } = { request: null };
   handle.request = (async (): Promise<void> => {
+    const previous = entry.state;
     try {
       const response = await fetch(`/api/admin/books/${bookId}`);
       if (entry.generation !== generation) {
         return;
       }
-      entry.state = response.ok
-        ? { data: (await response.json()) as BookDetail, failed: false }
-        : { data: entry.state.data, failed: true };
+      if (!response.ok) {
+        entry.state = { data: entry.state.data, failed: true };
+      } else {
+        const next = (await response.json()) as BookDetail;
+        const current = entry.state.data;
+        if (current && sameBookDetail(current, next)) {
+          if (previous.failed) {
+            entry.state = { data: current, failed: false };
+          }
+        } else {
+          entry.state = { data: next, failed: false };
+        }
+      }
     } catch {
       if (entry.generation !== generation) {
         return;
@@ -106,9 +186,12 @@ const fetchBook = (bookId: string, force = false): Promise<void> => {
         entry.fetchedAt = Date.now();
         entry.inflight = null;
       }
-      if (entry.generation === generation) {
-        entry.listeners.forEach((listener) => listener());
+      const changed =
+        entry.state.data !== previous.data || entry.state.failed !== previous.failed;
+      if (entry.generation !== generation || !changed) {
+        return;
       }
+      entry.listeners.forEach((listener) => listener());
     }
   })();
 

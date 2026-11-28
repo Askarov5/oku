@@ -8,16 +8,28 @@ import {
   type ContentsEntry,
   type PageRole,
   type UnitDraft,
+  type UnitHeader,
 } from "@oku/shared-types";
 import { useMemo } from "react";
 import { pageRangeLabel } from "./page-label";
 import type { PageRef } from "./page-label";
-import type { BookDetail } from "./use-book-detail";
 
 interface StoredPage {
   pageNumber: number;
-  extractedJson: unknown;
+  extractedJson?: unknown;
   pageRole?: PageRole | string;
+}
+
+/** Navigation outline sent to the client. Unit bodies stay on the unit route. */
+export interface BookOutlineSnapshot {
+  contents: ContentsEntry[] | null;
+  printed: Array<[number, string | null]>;
+  unitOfPage: Array<[number, number]>;
+  pageRoles: Array<[number, PageRole]>;
+  units: Array<{
+    orderIndex: number;
+    header: UnitHeader;
+  }>;
 }
 
 export interface BookOutline {
@@ -157,14 +169,36 @@ export const readingHref = (
     : `${unitHref(bookId, unitIndex)}#${pageAnchorId(pageNumber)}`;
 };
 
-export const useBookOutline = (data: BookDetail | null): BookOutline | null =>
-  useMemo(
-    () =>
-      data
-        ? buildOutline(data.pages, data.book.title, {
-            language: data.book.language,
-            contentsOutline: data.book.contentsOutline,
-          })
-        : null,
-    [data],
-  );
+/** Drop unit bodies. The client rebuilds maps from this instead of every page's JSON. */
+export const snapshotOutline = (outline: BookOutline): BookOutlineSnapshot => ({
+  contents: outline.contents,
+  printed: [...outline.printed],
+  unitOfPage: [...outline.unitOfPage],
+  pageRoles: [...outline.pageRoles],
+  units: outline.units.map((unit) => ({
+    orderIndex: unit.orderIndex,
+    header: unit.header,
+  })),
+});
+
+export const hydrateOutline = (snapshot: BookOutlineSnapshot): BookOutline => {
+  const units = snapshot.units.map((unit) => ({
+    orderIndex: unit.orderIndex,
+    header: unit.header,
+    body: [],
+  }));
+  return {
+    units,
+    body: bodyUnits(units),
+    matter: matterUnits(units),
+    contents: snapshot.contents,
+    printed: new Map(snapshot.printed),
+    unitOfPage: new Map(snapshot.unitOfPage),
+    pageRoles: new Map(snapshot.pageRoles),
+  };
+};
+
+export const useBookOutline = (
+  data: { outline: BookOutlineSnapshot } | null,
+): BookOutline | null =>
+  useMemo(() => (data ? hydrateOutline(data.outline) : null), [data]);

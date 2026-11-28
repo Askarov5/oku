@@ -7,14 +7,21 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { AdminGate } from "@/components/admin-gate";
 import { BookCover } from "@/components/book-cover";
 import { ContentsEditor } from "@/components/contents-editor";
-import { SpecialPagesReviewModal } from "@/components/special-pages-review-modal";
 import { unitHref, unitRangeLabel, useBookOutline } from "@/lib/book-outline";
 import { bookStatusLabel, shelfLine } from "@/lib/catalog";
 import { pageLabel } from "@/lib/page-label";
 import { useBookDetail } from "@/lib/use-book-detail";
+
+const SpecialPagesReviewModal = dynamic(
+  () =>
+    import("@/components/special-pages-review-modal").then(
+      (mod) => mod.SpecialPagesReviewModal,
+    ),
+);
 
 const LOAD_FAILED: NoticeState = { text: "Failed to load book", tone: "error" };
 
@@ -441,13 +448,15 @@ const BookDetailPage = (): ReactElement => {
             </section>
           ) : null}
 
-          <SpecialPagesReviewModal
-            book={data.book}
-            detail={data}
-            open={reviewSpecials}
-            onClose={() => setReviewSpecials(false)}
-            onSaved={refresh}
-          />
+          {reviewSpecials ? (
+            <SpecialPagesReviewModal
+              book={data.book}
+              detail={data}
+              open
+              onClose={() => setReviewSpecials(false)}
+              onSaved={refresh}
+            />
+          ) : null}
           {outline ? (
             <ContentsEditor
               book={data.book}

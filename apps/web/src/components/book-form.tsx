@@ -8,6 +8,7 @@ import {
 import type { SpecialPageRole } from "@oku/shared-types";
 import { Button, Card, ChevronDownIcon, Notice, fieldClass } from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
+import dynamic from "next/dynamic";
 import { cloneElement, isValidElement } from "react";
 import type { FormEvent, ReactElement, ReactNode } from "react";
 import {
@@ -18,7 +19,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { PdfPreview } from "@/components/pdf-preview";
 import type { PdfPreviewResult } from "@/components/pdf-preview";
 import type { Category, LibraryBook } from "@/lib/catalog";
 import { SCHOOL_GRADES } from "@/lib/catalog";
@@ -27,6 +27,11 @@ import {
   queuedPageCount,
   roleForPreviewPage,
 } from "@/lib/book-page-range";
+
+const PdfPreview = dynamic(
+  () => import("@/components/pdf-preview").then((mod) => mod.PdfPreview),
+  { ssr: false },
+);
 
 const FIELD = `${fieldClass} mt-1`;
 

@@ -286,6 +286,22 @@ export interface QuizLeaderboardEntry {
   isSample?: boolean;
 }
 
+/** Rail row. Counts stand in for the slides and questions the list does not send. */
+export interface LessonListItem {
+  id: string;
+  title: string;
+  access: LessonAccess;
+  isSample: boolean;
+  bookTitle: string;
+  amountOfLessons: number;
+  minutesPerLesson: number;
+  stage: LessonStage;
+  slideCount: number;
+  questionCount: number;
+  homeworkCount: number;
+  updatedAt: string;
+}
+
 export interface LessonWorkspace {
   id: string;
   shareCode: string;

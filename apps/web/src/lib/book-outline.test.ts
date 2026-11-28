@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildOutline, findPage, readingHref } from "./book-outline";
+import {
+  buildOutline,
+  findPage,
+  hydrateOutline,
+  readingHref,
+  snapshotOutline,
+} from "./book-outline";
 import { pageLabel, pageRangeLabel } from "./page-label";
 
 const stored = (
@@ -47,6 +53,23 @@ describe("buildOutline", () => {
     // Nothing is printed "1", so 1 means the first page of the PDF.
     expect(findPage(outline, "1")).toBe(1);
     expect(findPage(outline, "99")).toBeNull();
+  });
+
+  it("sends navigation without unit bodies, and restores the maps", () => {
+    const snapshot = snapshotOutline(outline);
+    expect(snapshot.units.map((unit) => unit.header.title)).toEqual([
+      "Book",
+      "§ 1. One",
+    ]);
+    expect("body" in snapshot.units[1]!).toBe(false);
+
+    const restored = hydrateOutline(snapshot);
+    expect(restored.units[1]?.body).toEqual([]);
+    expect(restored.unitOfPage.get(3)).toBe(1);
+    expect(findPage(restored, "3")).toBe(2);
+    expect(readingHref("book", restored, 3)).toBe(
+      "/admin/library/book/units/2#page-3",
+    );
   });
 
   it("opens a page inside its unit, or on review when it has none", () => {

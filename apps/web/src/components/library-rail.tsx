@@ -24,9 +24,15 @@ interface RailLocation {
   unitIndex: number | null;
 }
 
+interface RailPage {
+  id: string;
+  pageNumber: number;
+  status: BookPage["status"];
+}
+
 interface PageRowsProps {
   bookId: string;
-  pages: BookPage[];
+  pages: RailPage[];
   outline: BookOutline;
   activePage: number | null;
   activeRow: RefObject<HTMLAnchorElement | null>;

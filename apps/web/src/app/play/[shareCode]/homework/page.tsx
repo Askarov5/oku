@@ -11,7 +11,7 @@ import {
 } from "@/components/lessons/account-auth-form";
 import { GradePill } from "@/components/lessons/grade-pill";
 import { PlayIcon } from "@/components/lessons/lesson-icons";
-import { QuizPlayer } from "@/components/quiz";
+import { QuizPlayer } from "@/components/quiz/quiz-player";
 import type { LessonWorkspace, QuizLeaderboardEntry } from "@/lib/lesson-studio";
 import type { QuizItem, QuizResponse, QuizResult, QuizReveal } from "@/lib/quiz";
 

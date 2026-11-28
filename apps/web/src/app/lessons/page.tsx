@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, ThemeShell, buttonClasses } from "@oku/ui";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { KeyboardEvent, ReactElement } from "react";
@@ -13,8 +14,6 @@ import {
   HoverLabel,
   LessonAccessControls,
 } from "@/components/lessons/lesson-access-controls";
-import { LessonHomeworkPanel } from "@/components/lessons/lesson-homework-panel";
-import { LessonBookPanel } from "@/components/lessons/lesson-book-panel";
 import {
   BookOpenIcon,
   DocumentIcon,
@@ -23,16 +22,11 @@ import {
   SlidesIcon,
   TrophyIcon,
 } from "@/components/lessons/lesson-icons";
-import { LessonKahootPanel } from "@/components/lessons/lesson-kahoot-panel";
-import { LessonPlanReview } from "@/components/lessons/lesson-plan-review";
-import { LessonPreviewView } from "@/components/lessons/lesson-preview-view";
-import { LessonSetupView } from "@/components/lessons/lesson-setup-view";
-import { LessonSlidesPanel } from "@/components/lessons/lesson-slides-panel";
 import { LessonStudioRail } from "@/components/lessons/lesson-studio-rail";
-import { TeachPresenterModal } from "@/components/lessons/teach-presenter-modal";
 import type {
   LessonAccess,
   LessonDeliverableFlags,
+  LessonListItem,
   LessonPlanBlock,
   LessonSetupDraft,
   LessonWorkspace,
@@ -55,6 +49,73 @@ import {
   urlParamToTab,
 } from "@/lib/lesson-studio";
 
+const stageLoading = (): ReactElement => (
+  <p className="text-sm text-[var(--text-secondary)]">Loading…</p>
+);
+
+const LessonSetupView = dynamic(
+  () =>
+    import("@/components/lessons/lesson-setup-view").then(
+      (mod) => mod.LessonSetupView,
+    ),
+  { loading: stageLoading },
+);
+
+const LessonPlanReview = dynamic(
+  () =>
+    import("@/components/lessons/lesson-plan-review").then(
+      (mod) => mod.LessonPlanReview,
+    ),
+  { loading: stageLoading },
+);
+
+const LessonPreviewView = dynamic(
+  () =>
+    import("@/components/lessons/lesson-preview-view").then(
+      (mod) => mod.LessonPreviewView,
+    ),
+  { loading: stageLoading },
+);
+
+const LessonBookPanel = dynamic(
+  () =>
+    import("@/components/lessons/lesson-book-panel").then(
+      (mod) => mod.LessonBookPanel,
+    ),
+  { loading: stageLoading },
+);
+
+const LessonSlidesPanel = dynamic(
+  () =>
+    import("@/components/lessons/lesson-slides-panel").then(
+      (mod) => mod.LessonSlidesPanel,
+    ),
+  { loading: stageLoading },
+);
+
+const LessonKahootPanel = dynamic(
+  () =>
+    import("@/components/lessons/lesson-kahoot-panel").then(
+      (mod) => mod.LessonKahootPanel,
+    ),
+  { loading: stageLoading },
+);
+
+const LessonHomeworkPanel = dynamic(
+  () =>
+    import("@/components/lessons/lesson-homework-panel").then(
+      (mod) => mod.LessonHomeworkPanel,
+    ),
+  { loading: stageLoading },
+);
+
+const TeachPresenterModal = dynamic(
+  () =>
+    import("@/components/lessons/teach-presenter-modal").then(
+      (mod) => mod.TeachPresenterModal,
+    ),
+);
+
 type StudioSaveSection = "slides" | "questions" | "homework";
 
 interface StudioContentBaseline {
@@ -67,6 +128,21 @@ const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     window.setTimeout(resolve, ms);
   });
+
+const toListItem = (lesson: LessonWorkspace): LessonListItem => ({
+  id: lesson.id,
+  title: lesson.title,
+  access: lesson.access,
+  isSample: Boolean(lesson.isSample),
+  bookTitle: lesson.bookTitle,
+  amountOfLessons: lesson.amountOfLessons,
+  minutesPerLesson: lesson.minutesPerLesson,
+  stage: lesson.stage,
+  slideCount: lesson.slides.length,
+  questionCount: lesson.questions.length,
+  homeworkCount: lesson.homework.length,
+  updatedAt: lesson.updatedAt,
+});
 
 const snapshotStudioBaseline = (
   lesson: LessonWorkspace,
@@ -130,6 +206,7 @@ const LessonStudioContent = (): ReactElement => {
   const [authChecked, setAuthChecked] = useState(false);
   const [books, setBooks] = useState<StudioBookOption[]>(SAMPLE_STUDIO_BOOKS);
   const [lessons, setLessons] = useState<LessonWorkspace[]>([]);
+  const [lessonList, setLessonList] = useState<LessonListItem[]>([]);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(
     lessonParam,
   );
@@ -179,7 +256,7 @@ const LessonStudioContent = (): ReactElement => {
     [],
   );
 
-  const refreshLessons = useCallback(async (): Promise<LessonWorkspace[]> => {
+  const refreshLessons = useCallback(async (): Promise<LessonListItem[]> => {
     let res: Response;
     try {
       res = await fetch("/api/lessons");
@@ -195,13 +272,11 @@ const LessonStudioContent = (): ReactElement => {
     if (!res.ok) {
       throw new Error("Could not load your lessons. Try again.");
     }
-    const data = (await res.json()) as { lessons?: LessonWorkspace[] };
-    const items = (Array.isArray(data.lessons) ? data.lessons : []).map(
-      (lesson) => normalizeWorkspace(lesson),
-    );
-    setLessons(items);
+    const data = (await res.json()) as { lessons?: LessonListItem[] };
+    const items = Array.isArray(data.lessons) ? data.lessons : [];
+    setLessonList(items);
     return items;
-  }, [normalizeWorkspace, setTeacher]);
+  }, [setTeacher]);
 
   useEffect(() => {
     let alive = true;
@@ -250,6 +325,20 @@ const LessonStudioContent = (): ReactElement => {
       }
       setStudioNotice(null);
       setActiveLessonId(match.id);
+      const detail = await fetch(`/api/lessons/${match.id}`);
+      const payload = detail.ok
+        ? ((await detail.json()) as { lesson?: LessonWorkspace })
+        : null;
+      if (!payload?.lesson) {
+        setLessonLoadFailed(true);
+        setStudioNotice("Could not load this lesson. Try again.");
+      } else {
+        const normalized = normalizeWorkspace(payload.lesson);
+        setLessons((prev) => [
+          normalized,
+          ...prev.filter((item) => item.id !== normalized.id),
+        ]);
+      }
       const stageFromUrl = urlParamToStage(stageParam);
       if (stageFromUrl === "studio") {
         markStudioOpened(match.id);
@@ -274,7 +363,7 @@ const LessonStudioContent = (): ReactElement => {
           : "Could not load your lessons. Check the connection and try again.",
       );
     }
-  }, [lessonParam, refreshLessons, slideParam, stageParam, tabParam]);
+  }, [lessonParam, normalizeWorkspace, refreshLessons, slideParam, stageParam, tabParam]);
 
   useEffect(() => {
     if (!teacher || urlHydrated.current) return;
@@ -324,6 +413,11 @@ const LessonStudioContent = (): ReactElement => {
       const without = prev.filter((item) => item.id !== normalized.id);
       return [normalized, ...without];
     });
+    const item = toListItem(normalized);
+    setLessonList((prev) => [
+      item,
+      ...prev.filter((row) => row.id !== item.id),
+    ]);
   };
 
   const pollLessonUntil = async (
@@ -935,11 +1029,12 @@ const LessonStudioContent = (): ReactElement => {
     await fetch("/api/auth/logout", { method: "POST" });
     setTeacher(null);
     setLessons([]);
+    setLessonList([]);
     setActiveLessonId(null);
   };
 
   const handleDeleteLesson = (lessonId: string): void => {
-    const target = lessons.find((item) => item.id === lessonId);
+    const target = lessonList.find((item) => item.id === lessonId);
     if (!target || target.isSample) return;
     const confirmed = window.confirm(
       `Delete “${target.title}”? This cannot be undone.`,
@@ -954,6 +1049,7 @@ const LessonStudioContent = (): ReactElement => {
       }
       clearStudioOpened(lessonId);
       setLessons((prev) => prev.filter((item) => item.id !== lessonId));
+      setLessonList((prev) => prev.filter((item) => item.id !== lessonId));
       if (activeLessonId === lessonId) {
         setActiveLessonId(null);
         setWorkflowOverride(null);
@@ -996,7 +1092,9 @@ const LessonStudioContent = (): ReactElement => {
 
   const rail = (
     <LessonStudioRail
-      lessons={lessons}
+      lessons={lessonList.map((item) =>
+        activeWorkspace?.id === item.id ? toListItem(activeWorkspace) : item,
+      )}
       activeLessonId={activeLessonId}
       currentStage={currentStage}
       canJumpToPlan={Boolean(activeWorkspace)}
@@ -1053,10 +1151,13 @@ const LessonStudioContent = (): ReactElement => {
     );
   }
 
+  const lessonPending = Boolean(activeLessonId) && !activeWorkspace;
+
   const showSetup =
-    currentStage === "setup" ||
-    !activeWorkspace ||
-    activeWorkspace.stage === "generating_plan";
+    !lessonPending &&
+    (currentStage === "setup" ||
+      !activeWorkspace ||
+      activeWorkspace.stage === "generating_plan");
 
   const showPlanReview =
     Boolean(activeWorkspace) &&
@@ -1101,6 +1202,9 @@ const LessonStudioContent = (): ReactElement => {
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {lessonPending ? (
+        <p className="text-sm text-[var(--text-secondary)]">Loading lesson…</p>
       ) : null}
       {showSetup ? (
         <div key="stage-setup" className="oku-stage-enter">
@@ -1441,16 +1545,18 @@ const LessonStudioContent = (): ReactElement => {
             ) : null}
           </div>
 
-          <TeachPresenterModal
-            open={presenterOpen}
-            lessonTitle={activeWorkspace.title}
-            minutesPerLesson={activeWorkspace.minutesPerLesson}
-            slides={activeWorkspace.slides}
-            initialIndex={presenterStart}
-            shareCode={activeWorkspace.shareCode}
-            leaderboardCount={activeWorkspace.leaderboard.length}
-            onClose={() => setPresenterOpen(false)}
-          />
+          {presenterOpen ? (
+            <TeachPresenterModal
+              open
+              lessonTitle={activeWorkspace.title}
+              minutesPerLesson={activeWorkspace.minutesPerLesson}
+              slides={activeWorkspace.slides}
+              initialIndex={presenterStart}
+              shareCode={activeWorkspace.shareCode}
+              leaderboardCount={activeWorkspace.leaderboard.length}
+              onClose={() => setPresenterOpen(false)}
+            />
+          ) : null}
         </div>
       ) : null}
     </ThemeShell>

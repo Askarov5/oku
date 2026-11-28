@@ -19,7 +19,7 @@ import {
   type QuizQuestion,
   type QuizSpecJson,
 } from "@oku/db";
-import { and, asc, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { getDb } from "./db";
 import type {
@@ -27,6 +27,7 @@ import type {
   LessonPlanBlock,
   LessonSlide,
   LessonStage,
+  LessonListItem,
   LessonWorkspace,
   QuizLeaderboardEntry,
   StudioAttachment,
@@ -288,20 +289,64 @@ export const bundleToWorkspace = (
 
 export const listTeacherLessons = async (
   teacherId: string,
-): Promise<LessonWorkspace[]> => {
+): Promise<LessonListItem[]> => {
   const db = getDb();
   const rows = await db
-    .select()
+    .select({
+      id: lessons.id,
+      title: lessons.title,
+      access: lessons.access,
+      isSample: lessons.isSample,
+      bookTitle: lessons.bookTitle,
+      amountOfLessons: lessons.amountOfLessons,
+      minutesPerLesson: lessons.minutesPerLesson,
+      stage: lessons.stage,
+      slideCount: sql<number>`coalesce(jsonb_array_length(${lessons.slides}), 0)`,
+      updatedAt: lessons.updatedAt,
+    })
     .from(lessons)
     .where(or(eq(lessons.teacherId, teacherId), eq(lessons.isSample, true)))
     .orderBy(desc(lessons.updatedAt));
 
-  const workspaces: LessonWorkspace[] = [];
-  for (const row of rows) {
-    const bundle = await loadLessonBundle(row.id);
-    if (bundle) workspaces.push(bundleToWorkspace(bundle));
+  const ids = rows.map((row) => row.id);
+  const counts =
+    ids.length === 0
+      ? []
+      : await db
+          .select({
+            lessonId: quizQuestions.lessonId,
+            placement: quizQuestions.placement,
+            total: sql<number>`count(*)::int`,
+          })
+          .from(quizQuestions)
+          .where(inArray(quizQuestions.lessonId, ids))
+          .groupBy(quizQuestions.lessonId, quizQuestions.placement);
+
+  const liveCount = new Map<string, number>();
+  const homeworkCount = new Map<string, number>();
+  for (const row of counts) {
+    const total = Number(row.total);
+    if (row.placement === "homework") {
+      homeworkCount.set(row.lessonId, total);
+    } else if (row.placement === "live") {
+      liveCount.set(row.lessonId, total);
+    }
   }
-  return workspaces;
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    access: row.access,
+    isSample: row.isSample,
+    bookTitle: row.bookTitle,
+    amountOfLessons: row.amountOfLessons,
+    minutesPerLesson: row.minutesPerLesson,
+    stage: row.stage,
+    slideCount: Number(row.slideCount),
+    questionCount: liveCount.get(row.id) ?? 0,
+    homeworkCount: homeworkCount.get(row.id) ?? 0,
+    updatedAt: row.updatedAt.toISOString(),
+  }));
 };
 
 export const teacherCanAccess = (
