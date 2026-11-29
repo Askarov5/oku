@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
 } from "react";
@@ -102,6 +103,7 @@ export const QuizPlayer = ({
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>("question");
   const [draft, setDraft] = useState<QuizResponse | null>(null);
+  const draftRef = useRef<QuizResponse | null>(null);
   const [responses, setResponses] = useState<QuizResponse[]>([]);
   const [reveal, setReveal] = useState<QuizReveal | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(20);
@@ -124,7 +126,9 @@ export const QuizPlayer = ({
 
   useEffect(() => {
     if (!question) return;
-    setDraft(emptyDraft(question));
+    const empty = emptyDraft(question);
+    draftRef.current = empty;
+    setDraft(empty);
     setReveal(null);
     setPhase("question");
     setSecondsLeft(question.timeLimitSec);
@@ -136,7 +140,7 @@ export const QuizPlayer = ({
 
   const lockCurrent = async (timedOut = false): Promise<void> => {
     if (!question || phase !== "question" || submitting) return;
-    const current = draft ?? emptyDraft(question);
+    const current = draftRef.current ?? emptyDraft(question);
     const withTime: QuizResponse = {
       ...current,
       elapsedSec: timedOut ? question.timeLimitSec : elapsed(),
@@ -157,6 +161,7 @@ export const QuizPlayer = ({
         withTime,
       ];
       setResponses(nextResponses);
+      draftRef.current = withTime;
       setDraft(withTime);
 
       if (config.showResultLive && nextReveal) {
@@ -296,7 +301,10 @@ export const QuizPlayer = ({
             draft={draft}
             promptOrder={promptOrder}
             optionOrder={optionOrder}
-            onChange={setDraft}
+            onChange={(next) => {
+              draftRef.current = next;
+              setDraft(next);
+            }}
             onLock={
               tapLock
                 ? () => {
@@ -314,16 +322,17 @@ export const QuizPlayer = ({
                 rows={3}
                 value={draft?.reasoning ?? ""}
                 className="w-full rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
-                onChange={(event) =>
-                  setDraft((prev) =>
-                    prev
-                      ? { ...prev, reasoning: event.target.value }
-                      : {
-                          ...emptyDraft(question),
-                          reasoning: event.target.value,
-                        },
-                  )
-                }
+                onChange={(event) => {
+                  const prev = draftRef.current;
+                  const next: QuizResponse = prev
+                    ? { ...prev, reasoning: event.target.value }
+                    : {
+                        ...emptyDraft(question),
+                        reasoning: event.target.value,
+                      };
+                  draftRef.current = next;
+                  setDraft(next);
+                }}
               />
             </label>
           ) : null}
