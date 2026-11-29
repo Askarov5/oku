@@ -1,8 +1,32 @@
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel, Field, field_validator
+
+from app.slide_models import (
+    CompareColumnModel,
+    CompareSlideModel,
+    ConceptSlideModel,
+    FigureSlideDraft,
+    LessonMaterialsPayload,
+    StatementSlideModel,
+    StepsSlideModel,
+    TeachingSlideModel,
+    TitleSlideModel,
+)
+
+__all__ = [
+    "PlanBlockModel",
+    "LessonPlanPayload",
+    "LessonMaterialsPayload",
+    "TeachingSlideModel",
+    "TitleSlideModel",
+    "ConceptSlideModel",
+    "StepsSlideModel",
+    "CompareSlideModel",
+    "CompareColumnModel",
+    "StatementSlideModel",
+    "FigureSlideDraft",
+]
 
 
 class PlanBlockModel(BaseModel):
@@ -25,24 +49,3 @@ class LessonPlanPayload(BaseModel):
         if not value:
             raise ValueError("planBlocks must not be empty")
         return value
-
-
-class SlideModel(BaseModel):
-    id: str
-    kind: Literal[
-        "concept", "worked_example", "uploaded_media", "quiz_launch"
-    ]
-    lessonNumber: int = Field(ge=1)
-    title: str
-    bullets: list[str] = Field(default_factory=list)
-    formulaOrCallout: str | None = None
-    pageRef: str | None = None
-    imageUrl: str | None = None
-    imageCaption: str | None = None
-    speakerNotes: str = ""
-
-
-class LessonMaterialsPayload(BaseModel):
-    """Slides only. Quiz items come from quiz_generate."""
-
-    slides: list[SlideModel] = Field(default_factory=list)

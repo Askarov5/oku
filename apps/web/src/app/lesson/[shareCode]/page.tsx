@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
+import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LessonSlidesPanel } from "@/components/lessons/lesson-slides-panel";
 import type { LessonWorkspace } from "@/lib/lesson-studio";
 
@@ -112,46 +113,29 @@ const PublicLessonPage = (): ReactElement => {
         </div>
       </header>
 
-      <div
-        role="tablist"
-        aria-label="Lesson materials"
-        className="mt-5 flex gap-2 border-b border-[var(--border-hairline)] pb-3"
-      >
-        {slides.length > 0 ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "slides"}
-            onClick={() => setTab("slides")}
-            className={`min-h-11 rounded-[var(--rounded-xs)] border px-3.5 py-2 text-sm font-semibold ${
-              tab === "slides"
-                ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-                : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-            }`}
-          >
-            Slides
-          </button>
-        ) : null}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "plan"}
-          onClick={() => setTab("plan")}
-          className={`min-h-11 rounded-[var(--rounded-xs)] border px-3.5 py-2 text-sm font-semibold ${
-            tab === "plan"
-              ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-              : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-          }`}
-        >
-          Plan
-        </button>
-      </div>
+      <SegmentedTabs
+        ariaLabel="Lesson materials"
+        className="mt-5 border-b border-[var(--border-hairline)] pb-3"
+        items={[
+          ...(slides.length > 0
+            ? [{ id: "slides", label: "Slides" }]
+            : []),
+          { id: "plan", label: "Plan" },
+        ]}
+        value={tab}
+        onChange={(id) => setTab(id as PublicTab)}
+      />
 
       <div className="mt-6">
         {tab === "slides" && slides.length > 0 ? (
           <LessonSlidesPanel
             slides={slides}
+            lessonId={lesson.id}
+            lessonTitle={lesson.title}
             shareCode={lesson.shareCode}
+            access={lesson.access}
+            figures={lesson.figures}
+            hasQuiz={false}
             readOnly
             selectedIndex={slideIndex}
             onSelectedIndexChange={setSlideIndex}

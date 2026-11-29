@@ -104,11 +104,9 @@ export const PageReviewEditor = ({
   const [json, setJson] = useState<PageExtractedJson>(
     () => initialJson ?? emptyPage(pageNumber),
   );
-  const baselineRef = useRef(json);
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<NoticeState | null>(null);
-  const dirty =
-    JSON.stringify(json) !== JSON.stringify(baselineRef.current);
 
   useEffect(() => {
     if (!dirty) {
@@ -170,14 +168,21 @@ export const PageReviewEditor = ({
   // so "Split at cursor" reads the position when the button is pressed.
   const areas = useRef<Record<string, HTMLTextAreaElement | null>>({});
 
+  const editJson = (
+    update: (current: PageExtractedJson) => PageExtractedJson,
+  ): void => {
+    setDirty(true);
+    setJson(update);
+  };
+
   const setBlocks = (update: (blocks: PageBlock[]) => PageBlock[]): void =>
-    setJson((current) => ({ ...current, blocks: update(current.blocks) }));
+    editJson((current) => ({ ...current, blocks: update(current.blocks) }));
 
   const updateTable = (
     id: string,
     update: (table: TableBlock) => TableBlock,
   ): void =>
-    setJson((current) => ({
+    editJson((current) => ({
       ...current,
       blocks: current.blocks.map((block) =>
         block.id === id && block.type === "table" ? update(block) : block,
@@ -292,8 +297,8 @@ export const PageReviewEditor = ({
       setMessage({ text: data.error ?? "Save failed", tone: "error" });
       return;
     }
-    baselineRef.current = extractedJson;
     setJson(extractedJson);
+    setDirty(false);
     setMessage({
       text: markReviewed ? "Marked reviewed" : "Saved",
       tone: "info",
@@ -422,7 +427,7 @@ export const PageReviewEditor = ({
                   value={json.printedPage ?? ""}
                   placeholder="none"
                   onChange={(event) =>
-                    setJson((current) => ({
+                    editJson((current) => ({
                       ...current,
                       printedPage: event.target.value.trim() || null,
                     }))
@@ -435,7 +440,7 @@ export const PageReviewEditor = ({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent-primary)] coarse:h-5 coarse:w-5"
                   checked={json.continuesFromPrevious}
                   onChange={(event) =>
-                    setJson((current) => ({
+                    editJson((current) => ({
                       ...current,
                       continuesFromPrevious: event.target.checked,
                     }))

@@ -2,7 +2,16 @@
 
 import { Button, fieldClass } from "@oku/ui";
 import type { FormEvent, ReactElement } from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { HelpMark } from "@/components/help-mark";
+import { SegmentedTabs } from "@/components/segmented-tabs";
+
+type AuthMode = "login" | "register";
+
+const AUTH_MODE_ITEMS: { id: AuthMode; label: string }[] = [
+  { id: "login", label: "Sign in" },
+  { id: "register", label: "Create account" },
+];
 
 export interface AuthUser {
   id: string;
@@ -15,6 +24,8 @@ interface AccountAuthFormProps {
   role: "teacher" | "student";
   title: string;
   subtitle: string;
+  /** Extra rule that does not need to sit under the title. */
+  hint?: string;
   onAuthenticated: (user: AuthUser) => void;
 }
 
@@ -22,9 +33,11 @@ export const AccountAuthForm = ({
   role,
   title,
   subtitle,
+  hint,
   onAuthenticated,
 }: AccountAuthFormProps): ReactElement => {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const hintId = useId();
+  const [mode, setMode] = useState<AuthMode>("login");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -69,37 +82,31 @@ export const AccountAuthForm = ({
       aria-labelledby="auth-heading"
       className="rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-8"
     >
-      <h1 id="auth-heading" className="text-2xl font-bold tracking-[-0.02em]">
-        {title}
-      </h1>
-      <p className="mt-2 max-w-[58ch] text-sm leading-6 text-[var(--text-secondary)]">
-        {subtitle}
-      </p>
-
-      <div className="mt-5 flex gap-2">
-        <button
-          type="button"
-          onClick={() => setMode("login")}
-          className={`min-h-11 flex-1 rounded-[var(--rounded-xs)] border px-3 py-2 text-sm font-semibold ${
-            mode === "login"
-              ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-              : "border-[var(--border-hairline)]"
-          }`}
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("register")}
-          className={`min-h-11 flex-1 rounded-[var(--rounded-xs)] border px-3 py-2 text-sm font-semibold ${
-            mode === "register"
-              ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-              : "border-[var(--border-hairline)]"
-          }`}
-        >
-          Create account
-        </button>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 id="auth-heading" className="text-2xl font-bold tracking-[-0.02em]">
+            {title}
+          </h1>
+          <p className="mt-2 max-w-[58ch] text-sm leading-6 text-[var(--text-secondary)]">
+            {subtitle}
+          </p>
+        </div>
+        {hint ? (
+          <HelpMark label={title} tooltipId={hintId} align="end">
+            {hint}
+          </HelpMark>
+        ) : null}
       </div>
+
+      <SegmentedTabs
+        semantics="pressed"
+        ariaLabel="Account mode"
+        className="mt-5"
+        itemClassName="flex-1 justify-center"
+        items={AUTH_MODE_ITEMS}
+        value={mode}
+        onChange={(id) => setMode(id as AuthMode)}
+      />
 
       <form onSubmit={(event) => void submit(event)} className="mt-5 max-w-md space-y-4">
         {mode === "register" ? (

@@ -3,6 +3,7 @@ import { createDb } from "./client.js";
 import {
   lessons,
   quizQuestions,
+  type LessonSlideJson,
   type QuizAnswerKeyJson,
   type QuizSpecJson,
 } from "./schema.js";
@@ -36,34 +37,65 @@ const planBlocks = [
   },
 ];
 
-const slides = [
+const slides: LessonSlideJson[] = [
   {
     id: "slide-1",
-    kind: "concept" as const,
+    layout: "title",
     lessonNumber: 1,
+    pageRef: "pp. 42–46",
+    speakerNotes: "Connect every number to the soccer ball.",
+    kicker: "pp. 42–46",
     title: "Kinetic Energy of a Free Kick",
-    bullets: [
+    lede: "Why a faster shot hits the goalie's gloves so much harder.",
+  },
+  {
+    id: "slide-2",
+    layout: "concept",
+    lessonNumber: 1,
+    pageRef: "pp. 42–46",
+    speakerNotes: "Ask which change a striker should chase.",
+    title: "Energy through a soccer kick",
+    points: [
       "Ek = 1/2 mv^2",
       "Mass is linear; velocity is squared",
       "A 30 m/s kick stores far more energy than a gentle pass",
     ],
-    formulaOrCallout: "Ek = ½mv²",
-    pageRef: "pp. 42–46",
-    imageUrl: null,
-    imageCaption: null,
-    speakerNotes: "Connect every number to the soccer ball.",
   },
   {
-    id: "slide-quiz",
-    kind: "quiz_launch" as const,
+    id: "slide-3",
+    layout: "steps",
     lessonNumber: 1,
-    title: "Quiz check",
-    bullets: [`Open /play/${SHARE_CODE}`],
-    formulaOrCallout: null,
+    pageRef: "pp. 42–46",
+    speakerNotes: "Give 30 seconds before revealing the product.",
+    title: "Penalty shot calculation",
+    steps: [
+      "Given: m = 0.40 kg, v = 25 m/s",
+      "Square velocity: v^2 = 625",
+      "Multiply: Ek = 0.5 × 0.40 × 625 = 125 J",
+    ],
+    formula: "E_k = \\tfrac{1}{2} m v^2",
+  },
+  {
+    id: "slide-4",
+    layout: "compare",
+    lessonNumber: 1,
+    pageRef: "pp. 42–46",
+    speakerNotes: "Leave the squared effect on screen.",
+    title: "Mass vs velocity",
+    left: { label: "Double mass", points: ["Energy doubles", "Linear effect"] },
+    right: {
+      label: "Double speed",
+      points: ["Energy quadruples", "Squared effect"],
+    },
+  },
+  {
+    id: "slide-5",
+    layout: "statement",
+    lessonNumber: 1,
     pageRef: null,
-    imageUrl: null,
-    imageCaption: null,
-    speakerNotes: "Students join on their devices.",
+    speakerNotes: "Students join the quiz on their devices.",
+    sentence: "Kick speed matters far more than ball mass.",
+    formula: "E_k \\propto v^2",
   },
 ];
 
@@ -100,37 +132,8 @@ const liveQuestions = [
       ],
     },
     answerKey: { correctChoiceId: "q2-b" },
-    explanation: "Speed is squared; mass is only linear.",
+    explanation: "Velocity is squared in Ek.",
     timeLimitSec: 20,
-    points: 1000,
-  },
-  {
-    kind: "multiple_choice" as const,
-    prompt: "A 0.45 kg ball at 10 m/s has about how much kinetic energy?",
-    scenarioNote: null,
-    requireExplanation: false,
-    spec: {
-      choices: [
-        { id: "q3-a", shape: "triangle" as const, text: "2.25 J" },
-        { id: "q3-b", shape: "diamond" as const, text: "4.5 J" },
-        { id: "q3-c", shape: "circle" as const, text: "22.5 J" },
-        { id: "q3-d", shape: "square" as const, text: "45 J" },
-      ],
-    },
-    answerKey: { correctChoiceId: "q3-c" },
-    explanation: "½ × 0.45 × 100 = 22.5 J.",
-    timeLimitSec: 25,
-    points: 1000,
-  },
-  {
-    kind: "true_false" as const,
-    prompt: "Squared speed can outweigh mass when comparing kinetic energy.",
-    scenarioNote: null,
-    requireExplanation: false,
-    spec: {},
-    answerKey: { correct: true },
-    explanation: "Velocity squared dominates the kinetic energy formula.",
-    timeLimitSec: 15,
     points: 1000,
   },
 ];
@@ -138,39 +141,70 @@ const liveQuestions = [
 const homeworkQuestions = [
   {
     kind: "numeric_range" as const,
-    prompt: "A 0.45 kg ball at 10 m/s: what is Ek in Joules?",
-    scenarioNote: null,
+    prompt: "A 0.45 kg ball moves at 20 m/s. What is its kinetic energy in J?",
+    scenarioNote: "Use Ek = 1/2 mv^2.",
     requireExplanation: true,
     spec: { unit: "J" },
-    answerKey: { min: 22, max: 23 },
-    explanation: "½ × 0.45 × 100 = 22.5 J.",
-    timeLimitSec: 40,
-    points: 1000,
-  },
-  {
-    kind: "true_false" as const,
-    prompt: "Doubling shot speed multiplies kinetic energy by four.",
-    scenarioNote: null,
-    requireExplanation: true,
-    spec: {},
-    answerKey: { correct: true },
-    explanation: "(2v)² = 4v².",
-    timeLimitSec: 20,
+    answerKey: { min: 89, max: 91 },
+    explanation: "0.5 × 0.45 × 400 = 90 J.",
+    timeLimitSec: 60,
     points: 1000,
   },
 ];
 
-const run = async (): Promise<void> => {
+const main = async (): Promise<void> => {
   const db = createDb(databaseUrl);
+
   const existing = await db
     .select({ id: lessons.id })
     .from(lessons)
     .where(eq(lessons.shareCode, SHARE_CODE))
     .limit(1);
 
-  if (existing.length > 0) {
-    console.log(`Sample lesson ${SHARE_CODE} already present.`);
-    process.exit(0);
+  if (existing[0]) {
+    const lessonId = existing[0].id;
+    await db
+      .update(lessons)
+      .set({
+        slides,
+        planBlocks,
+        access: "public",
+        updatedAt: new Date(),
+      })
+      .where(eq(lessons.id, lessonId));
+    await db.delete(quizQuestions).where(eq(quizQuestions.lessonId, lessonId));
+    await db.insert(quizQuestions).values([
+      ...liveQuestions.map((q, orderIndex) => ({
+        lessonId,
+        orderIndex,
+        placement: "live" as const,
+        kind: q.kind,
+        prompt: q.prompt,
+        scenarioNote: q.scenarioNote,
+        requireExplanation: q.requireExplanation,
+        spec: q.spec as QuizSpecJson,
+        answerKey: q.answerKey as QuizAnswerKeyJson,
+        explanation: q.explanation,
+        timeLimitSec: q.timeLimitSec,
+        points: q.points,
+      })),
+      ...homeworkQuestions.map((q, orderIndex) => ({
+        lessonId,
+        orderIndex,
+        placement: "homework" as const,
+        kind: q.kind,
+        prompt: q.prompt,
+        scenarioNote: q.scenarioNote,
+        requireExplanation: q.requireExplanation,
+        spec: q.spec as QuizSpecJson,
+        answerKey: q.answerKey as QuizAnswerKeyJson,
+        explanation: q.explanation,
+        timeLimitSec: q.timeLimitSec,
+        points: q.points,
+      })),
+    ]);
+    console.log(`Updated sample lesson ${SHARE_CODE}`);
+    return;
   }
 
   const [row] = await db
@@ -179,23 +213,23 @@ const run = async (): Promise<void> => {
       shareCode: SHARE_CODE,
       teacherId: null,
       bookId: null,
-      unitKey: "sample-physics-9",
-      unitTitle: "§ 12. Kinetic Energy and the Work-Energy Theorem",
+      unitKey: "sample-kinetic",
+      unitTitle: "Kinetic energy",
       pageRangeLabel: "pp. 42–46",
-      bookTitle: "Physics: Mechanics & Conservation Laws",
+      bookTitle: "Physics 9",
       language: "en",
       audience: "Grade 9 school students",
       amountOfLessons: 1,
       minutesPerLesson: 45,
       creativeAngle:
-        "Explain kinetic energy using a soccer ball, free kicks, and comparing shot speed vs. ball weight so students stay hooked.",
+        "Explain kinetic energy using a soccer ball and free kicks.",
       deliverables: {
         slides: true,
         kahootTest: true,
         homework: true,
-        slideCount: 4,
-        quizCount: 4,
-        homeworkCount: 6,
+        slideCount: 5,
+        quizCount: 2,
+        homeworkCount: 1,
       },
       stage: "studio",
       title: "Kinetic Energy: The Physics of a Free Kick",
@@ -209,46 +243,43 @@ const run = async (): Promise<void> => {
     })
     .returning();
 
-  if (!row) {
-    throw new Error("Failed to insert sample lesson");
-  }
+  if (!row) throw new Error("Failed to insert sample lesson");
 
   await db.insert(quizQuestions).values([
-    ...liveQuestions.map((question, orderIndex) => ({
+    ...liveQuestions.map((q, orderIndex) => ({
       lessonId: row.id,
       orderIndex,
       placement: "live" as const,
-      kind: question.kind,
-      prompt: question.prompt,
-      scenarioNote: question.scenarioNote,
-      requireExplanation: question.requireExplanation,
-      spec: question.spec as QuizSpecJson,
-      answerKey: question.answerKey as QuizAnswerKeyJson,
-      explanation: question.explanation,
-      timeLimitSec: question.timeLimitSec,
-      points: question.points,
+      kind: q.kind,
+      prompt: q.prompt,
+      scenarioNote: q.scenarioNote,
+      requireExplanation: q.requireExplanation,
+      spec: q.spec as QuizSpecJson,
+      answerKey: q.answerKey as QuizAnswerKeyJson,
+      explanation: q.explanation,
+      timeLimitSec: q.timeLimitSec,
+      points: q.points,
     })),
-    ...homeworkQuestions.map((question, orderIndex) => ({
+    ...homeworkQuestions.map((q, orderIndex) => ({
       lessonId: row.id,
       orderIndex,
       placement: "homework" as const,
-      kind: question.kind,
-      prompt: question.prompt,
-      scenarioNote: question.scenarioNote,
-      requireExplanation: question.requireExplanation,
-      spec: question.spec as QuizSpecJson,
-      answerKey: question.answerKey as QuizAnswerKeyJson,
-      explanation: question.explanation,
-      timeLimitSec: question.timeLimitSec,
-      points: question.points,
+      kind: q.kind,
+      prompt: q.prompt,
+      scenarioNote: q.scenarioNote,
+      requireExplanation: q.requireExplanation,
+      spec: q.spec as QuizSpecJson,
+      answerKey: q.answerKey as QuizAnswerKeyJson,
+      explanation: q.explanation,
+      timeLimitSec: q.timeLimitSec,
+      points: q.points,
     })),
   ]);
 
-  console.log(`Seeded sample lesson ${SHARE_CODE} (${row.id}).`);
-  process.exit(0);
+  console.log(`Created sample lesson ${SHARE_CODE}`);
 };
 
-run().catch((error: unknown) => {
+main().catch((error) => {
   console.error(error);
   process.exit(1);
 });

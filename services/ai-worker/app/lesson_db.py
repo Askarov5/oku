@@ -74,6 +74,27 @@ def get_lesson(conn: psycopg.Connection, lesson_id: UUID | str) -> dict[str, Any
         return lesson
 
 
+def list_include_as_slide_assets(
+    conn: psycopg.Connection,
+    *,
+    lesson_id: UUID | str,
+) -> list[dict[str, Any]]:
+    """Teacher uploads flagged to appear as figure slides."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, name, url
+            FROM lesson_assets
+            WHERE lesson_id = %s
+              AND include_as_slide = TRUE
+              AND url IS NOT NULL
+            ORDER BY created_at ASC
+            """,
+            (lesson_id,),
+        )
+        return list(cur.fetchall())
+
+
 def touch_lesson_job(conn: psycopg.Connection, *, job_id: UUID | str) -> None:
     """Bump updated_at so long LLM runs are not mistaken for crashed workers."""
     with conn.cursor() as cur:

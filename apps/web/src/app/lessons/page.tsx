@@ -23,6 +23,10 @@ import {
   TrophyIcon,
 } from "@/components/lessons/lesson-icons";
 import { LessonStudioRail } from "@/components/lessons/lesson-studio-rail";
+import {
+  SegmentedTabs,
+  type SegmentedTabItem,
+} from "@/components/segmented-tabs";
 import type {
   LessonAccess,
   LessonDeliverableFlags,
@@ -118,11 +122,17 @@ const TeachPresenterModal = dynamic(
 
 type StudioSaveSection = "slides" | "questions" | "homework";
 
-interface StudioContentBaseline {
-  slides: string;
-  questions: string;
-  homework: string;
+interface StudioSectionDirty {
+  slides: boolean;
+  questions: boolean;
+  homework: boolean;
 }
+
+const CLEAN_SECTIONS: StudioSectionDirty = {
+  slides: false,
+  questions: false,
+  homework: false,
+};
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -144,14 +154,7 @@ const toListItem = (lesson: LessonWorkspace): LessonListItem => ({
   updatedAt: lesson.updatedAt,
 });
 
-const snapshotStudioBaseline = (
-  lesson: LessonWorkspace,
-): StudioContentBaseline => ({
-  slides: JSON.stringify(lesson.slides ?? []),
-  questions: JSON.stringify(lesson.questions ?? []),
-  homework: JSON.stringify(lesson.homework ?? []),
-});
-
+/** Fingerprint used only when a save starts, to detect edits mid-request. */
 const sectionFingerprint = (
   lesson: LessonWorkspace,
   section: StudioSaveSection,
@@ -228,18 +231,41 @@ const LessonStudioContent = (): ReactElement => {
   const [lessonLoadFailed, setLessonLoadFailed] = useState(false);
   const [workflowOverride, setWorkflowOverride] =
     useState<StudioWorkflowStage | null>(() => urlParamToStage(stageParam));
+  const [freshLesson, setFreshLesson] = useState(false);
+  const [setupNonce, setSetupNonce] = useState(0);
   const [studioOpenedTick, setStudioOpenedTick] = useState(0);
   const urlHydrated = useRef(false);
+  const skipUrlLesson = useRef(false);
   const [savingSection, setSavingSection] = useState<StudioSaveSection | null>(
     null,
   );
   const [savedFlashSection, setSavedFlashSection] =
     useState<StudioSaveSection | null>(null);
-  const [baselineVersion, setBaselineVersion] = useState(0);
+  const [dirtyTick, setDirtyTick] = useState(0);
   const patchTimers = useRef<Map<string, number>>(new Map());
-  const studioBaselines = useRef<Map<string, StudioContentBaseline>>(new Map());
+  const studioDirty = useRef<Map<string, StudioSectionDirty>>(new Map());
   const lessonsRef = useRef<LessonWorkspace[]>([]);
   const savedFlashTimer = useRef<number | null>(null);
+
+  const markSectionDirty = (
+    lessonId: string,
+    section: StudioSaveSection,
+  ): void => {
+    const previous = studioDirty.current.get(lessonId) ?? CLEAN_SECTIONS;
+    if (previous[section]) return;
+    studioDirty.current.set(lessonId, { ...previous, [section]: true });
+    setDirtyTick((value) => value + 1);
+  };
+
+  const clearSectionDirty = (
+    lessonId: string,
+    section: StudioSaveSection,
+  ): void => {
+    const previous = studioDirty.current.get(lessonId) ?? CLEAN_SECTIONS;
+    if (!previous[section]) return;
+    studioDirty.current.set(lessonId, { ...previous, [section]: false });
+    setDirtyTick((value) => value + 1);
+  };
 
   const normalizeWorkspace = useCallback(
     (lesson: LessonWorkspace): LessonWorkspace => ({
@@ -309,6 +335,7 @@ const LessonStudioContent = (): ReactElement => {
   const openLessonFromUrl = useCallback(async (): Promise<void> => {
     try {
       const items = await refreshLessons();
+      if (skipUrlLesson.current) return;
       setLessonLoadFailed(false);
       if (!lessonParam) {
         setStudioNotice(null);
@@ -326,6 +353,7 @@ const LessonStudioContent = (): ReactElement => {
       setStudioNotice(null);
       setActiveLessonId(match.id);
       const detail = await fetch(`/api/lessons/${match.id}`);
+      if (skipUrlLesson.current) return;
       const payload = detail.ok
         ? ((await detail.json()) as { lesson?: LessonWorkspace })
         : null;
@@ -606,6 +634,9 @@ const LessonStudioContent = (): ReactElement => {
     lessonId: string,
     patch: Partial<LessonWorkspace>,
   ): void => {
+    if (patch.slides !== undefined) markSectionDirty(lessonId, "slides");
+    if (patch.questions !== undefined) markSectionDirty(lessonId, "questions");
+    if (patch.homework !== undefined) markSectionDirty(lessonId, "homework");
     setLessons((prev) =>
       prev.map((item) => {
         if (item.id !== lessonId) return item;
@@ -708,42 +739,8 @@ const LessonStudioContent = (): ReactElement => {
 
       if (data.lesson) {
         upsertLesson(data.lesson);
-        const previous = studioBaselines.current.get(lessonId);
-        const fromServer = snapshotStudioBaseline(
-          normalizeWorkspace(data.lesson),
-        );
-        studioBaselines.current.set(lessonId, {
-          slides:
-            section === "slides"
-              ? fromServer.slides
-              : (previous?.slides ?? fromServer.slides),
-          questions:
-            section === "questions"
-              ? fromServer.questions
-              : (previous?.questions ?? fromServer.questions),
-          homework:
-            section === "homework"
-              ? fromServer.homework
-              : (previous?.homework ?? fromServer.homework),
-        });
-      } else {
-        const previous = studioBaselines.current.get(lessonId);
-        studioBaselines.current.set(lessonId, {
-          slides:
-            section === "slides"
-              ? fingerprint
-              : (previous?.slides ?? fingerprint),
-          questions:
-            section === "questions"
-              ? fingerprint
-              : (previous?.questions ?? fingerprint),
-          homework:
-            section === "homework"
-              ? fingerprint
-              : (previous?.homework ?? fingerprint),
-        });
       }
-      setBaselineVersion((value) => value + 1);
+      clearSectionDirty(lessonId, section);
       setSavedFlashSection(section);
       savedFlashTimer.current = window.setTimeout(() => {
         setSavedFlashSection((currentSection) =>
@@ -783,47 +780,13 @@ const LessonStudioContent = (): ReactElement => {
     setWorkflowOverride(null);
   }, [activeLessonId]);
 
-  useEffect(() => {
-    if (!activeLessonId) return;
-    const lesson = lessonsRef.current.find((item) => item.id === activeLessonId);
-    if (!lesson) return;
-    if (studioBaselines.current.has(lesson.id)) return;
-    const hasMaterials =
-      (lesson.slides?.length ?? 0) > 0 ||
-      (lesson.questions?.length ?? 0) > 0 ||
-      (lesson.homework?.length ?? 0) > 0;
-    if (!hasMaterials) return;
-    studioBaselines.current.set(lesson.id, snapshotStudioBaseline(lesson));
-    setBaselineVersion((value) => value + 1);
-  }, [
-    activeLessonId,
-    activeWorkspace?.slides?.length,
-    activeWorkspace?.questions?.length,
-    activeWorkspace?.homework?.length,
-  ]);
-
-  const studioBaseline = activeWorkspace
-    ? studioBaselines.current.get(activeWorkspace.id)
-    : undefined;
-  void baselineVersion;
-
-  const slidesDirty = Boolean(
-    activeWorkspace &&
-      studioBaseline &&
-      JSON.stringify(activeWorkspace.slides ?? []) !== studioBaseline.slides,
-  );
-  const questionsDirty = Boolean(
-    activeWorkspace &&
-      studioBaseline &&
-      JSON.stringify(activeWorkspace.questions ?? []) !==
-        studioBaseline.questions,
-  );
-  const homeworkDirty = Boolean(
-    activeWorkspace &&
-      studioBaseline &&
-      JSON.stringify(activeWorkspace.homework ?? []) !==
-        studioBaseline.homework,
-  );
+  void dirtyTick;
+  const activeDirty = activeWorkspace
+    ? (studioDirty.current.get(activeWorkspace.id) ?? CLEAN_SECTIONS)
+    : CLEAN_SECTIONS;
+  const slidesDirty = activeDirty.slides;
+  const questionsDirty = activeDirty.questions;
+  const homeworkDirty = activeDirty.homework;
   const studioHasUnsavedEdits =
     slidesDirty || questionsDirty || homeworkDirty;
 
@@ -955,8 +918,10 @@ const LessonStudioContent = (): ReactElement => {
 
     const params = new URLSearchParams();
     if (currentStage === "setup" || !activeLessonId) {
-      if (setupDraft.bookId) params.set("bookId", setupDraft.bookId);
-      params.set("unit", String(setupDraft.unitIndex + 1));
+      if (!freshLesson && setupDraft.bookId) {
+        params.set("bookId", setupDraft.bookId);
+        params.set("unit", String(setupDraft.unitIndex + 1));
+      }
     } else {
       params.set("lesson", activeLessonId);
       const stage = stageToUrlParam(currentStage);
@@ -981,6 +946,7 @@ const LessonStudioContent = (): ReactElement => {
     activeLessonId,
     setupDraft.bookId,
     setupDraft.unitIndex,
+    freshLesson,
     studioTab,
     slideIndex,
     pathname,
@@ -991,6 +957,7 @@ const LessonStudioContent = (): ReactElement => {
   const handleJumpStage = (target: StudioWorkflowStage): void => {
     if (target === "setup") {
       if (activeWorkspace) {
+        setFreshLesson(false);
         setSetupDraft({
           bookId: activeWorkspace.bookId,
           unitIndex: activeWorkspace.unitIndex,
@@ -1030,6 +997,7 @@ const LessonStudioContent = (): ReactElement => {
     setTeacher(null);
     setLessons([]);
     setLessonList([]);
+    studioDirty.current.clear();
     setActiveLessonId(null);
   };
 
@@ -1048,6 +1016,7 @@ const LessonStudioContent = (): ReactElement => {
         return;
       }
       clearStudioOpened(lessonId);
+      studioDirty.current.delete(lessonId);
       setLessons((prev) => prev.filter((item) => item.id !== lessonId));
       setLessonList((prev) => prev.filter((item) => item.id !== lessonId));
       if (activeLessonId === lessonId) {
@@ -1110,11 +1079,22 @@ const LessonStudioContent = (): ReactElement => {
         void handleSignOut();
       }}
       onStartNew={() => {
+        skipUrlLesson.current = true;
+        const catalog = books.length > 0 ? books : SAMPLE_STUDIO_BOOKS;
+        setFreshLesson(true);
         setWorkflowOverride(null);
         setActiveLessonId(null);
+        setSetupDraft(initialSetupForBooks(catalog, null, null));
+        setStudioNotice(null);
+        setLessonLoadFailed(false);
+        setStudioTab("book");
+        setSlideIndex(0);
+        setSetupNonce((value) => value + 1);
       }}
       onJumpStage={handleJumpStage}
       onSelectLesson={(id) => {
+        skipUrlLesson.current = false;
+        setFreshLesson(false);
         setWorkflowOverride(null);
         setActiveLessonId(id);
         setStudioTab("book");
@@ -1144,7 +1124,8 @@ const LessonStudioContent = (): ReactElement => {
         <AccountAuthForm
           role="teacher"
           title="Teacher sign-in"
-          subtitle="Create a light teacher account to generate and keep lessons. Students use a separate student account on the quiz page."
+          subtitle="Sign in to generate and keep lessons."
+          hint="Students use a separate account on the quiz page."
           onAuthenticated={setTeacher}
         />
       </ThemeShell>
@@ -1175,6 +1156,75 @@ const LessonStudioContent = (): ReactElement => {
     Boolean(activeWorkspace) &&
     currentStage === "studio" &&
     hasStudioMaterials;
+
+  const studioTabItems: SegmentedTabItem[] = activeWorkspace
+    ? [
+        {
+          id: "book",
+          icon: <BookOpenIcon />,
+          label: "Book",
+        },
+        ...(activeWorkspace.slides.length > 0
+          ? [
+              {
+                id: "slides",
+                icon: <SlidesIcon />,
+                label: (
+                  <>
+                    Slides
+                    <span className="font-[family-name:var(--font-mono)] tabular-nums">
+                      {activeWorkspace.slides.length}
+                    </span>
+                  </>
+                ),
+              },
+            ]
+          : []),
+        {
+          id: "plan",
+          icon: <DocumentIcon />,
+          label: (
+            <>
+              Plan
+              <span className="font-[family-name:var(--font-mono)] tabular-nums">
+                {activeWorkspace.planBlocks.length}
+              </span>
+            </>
+          ),
+        },
+        ...(activeWorkspace.questions.length > 0
+          ? [
+              {
+                id: "kahoot",
+                icon: <TrophyIcon />,
+                label: (
+                  <>
+                    Quiz
+                    <span className="font-[family-name:var(--font-mono)] tabular-nums">
+                      {activeWorkspace.questions.length}
+                    </span>
+                  </>
+                ),
+              },
+            ]
+          : []),
+        ...(activeWorkspace.homework.length > 0
+          ? [
+              {
+                id: "homework",
+                label: (
+                  <>
+                    Homework
+                    <span className="font-[family-name:var(--font-mono)] tabular-nums">
+                      {activeWorkspace.homework.length}
+                    </span>
+                  </>
+                ),
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   return (
     <ThemeShell title="Lesson Studio" rail={rail}>
@@ -1207,13 +1257,14 @@ const LessonStudioContent = (): ReactElement => {
         <p className="text-sm text-[var(--text-secondary)]">Loading lesson…</p>
       ) : null}
       {showSetup ? (
-        <div key="stage-setup" className="oku-stage-enter">
+        <div key={`stage-setup-${setupNonce}`} className="oku-stage-enter">
           <LessonSetupView
             books={books}
             draft={setupDraft}
             generating={generatingPlan || activeWorkspace?.stage === "generating_plan"}
-            unitConfirmed={Boolean(bookIdParam)}
+            unitConfirmed={!freshLesson && Boolean(bookIdParam)}
             onChangeDraft={setSetupDraft}
+            onUnitSelected={() => setFreshLesson(false)}
             onGeneratePlan={handleGeneratePlan}
           />
         </div>
@@ -1315,16 +1366,16 @@ const LessonStudioContent = (): ReactElement => {
             </div>
           </header>
 
-          <div
-            role="tablist"
-            aria-label="Lesson materials"
-            className="-mx-4 mt-4 flex gap-2 overflow-x-auto border-b border-[var(--border-hairline)] px-4 pb-3 sm:mx-0 sm:px-0"
+          <SegmentedTabs
+            ariaLabel="Lesson materials"
+            idPrefix="studio-tab-"
+            controls="studio-panel"
+            className="-mx-4 mt-4 overflow-x-auto border-b border-[var(--border-hairline)] px-4 pb-3 sm:mx-0 sm:px-0"
+            items={studioTabItems}
+            value={studioTab}
+            onChange={(id) => setStudioTab(id as StudioTab)}
             onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-              const order: StudioTab[] = ["book"];
-              if (activeWorkspace.slides.length > 0) order.push("slides");
-              order.push("plan");
-              if (activeWorkspace.questions.length > 0) order.push("kahoot");
-              if (activeWorkspace.homework.length > 0) order.push("homework");
+              const order = studioTabItems.map((item) => item.id as StudioTab);
               const current = Math.max(0, order.indexOf(studioTab));
               if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") {
                 return;
@@ -1338,118 +1389,7 @@ const LessonStudioContent = (): ReactElement => {
                 document.getElementById(`studio-tab-${next}`)?.focus();
               });
             }}
-          >
-            <button
-              id="studio-tab-book"
-              role="tab"
-              type="button"
-              aria-selected={studioTab === "book"}
-              aria-controls="studio-panel"
-              tabIndex={studioTab === "book" ? 0 : -1}
-              onClick={() => setStudioTab("book")}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--rounded-xs)] border px-3.5 py-2 text-sm font-semibold transition-colors ${
-                studioTab === "book"
-                  ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-                  : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-              }`}
-            >
-              <BookOpenIcon />
-              <span className="sm:hidden">Book</span>
-              <span className="hidden sm:inline">Textbook</span>
-            </button>
-
-            {activeWorkspace.slides.length > 0 ? (
-              <button
-                id="studio-tab-slides"
-                role="tab"
-                type="button"
-                aria-selected={studioTab === "slides"}
-                aria-controls="studio-panel"
-                tabIndex={studioTab === "slides" ? 0 : -1}
-                onClick={() => setStudioTab("slides")}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--rounded-xs)] border px-3.5 py-2 text-sm font-semibold transition-colors ${
-                  studioTab === "slides"
-                    ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                }`}
-              >
-                <SlidesIcon />
-                <span className="sm:hidden">Slides</span>
-                <span className="hidden sm:inline">Slides &amp; uploads</span>
-                <span className="font-[family-name:var(--font-mono)] tabular-nums">
-                  {activeWorkspace.slides.length}
-                </span>
-              </button>
-            ) : null}
-
-            <button
-              id="studio-tab-plan"
-              role="tab"
-              type="button"
-              aria-selected={studioTab === "plan"}
-              aria-controls="studio-panel"
-              tabIndex={studioTab === "plan" ? 0 : -1}
-              onClick={() => setStudioTab("plan")}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--rounded-xs)] border px-3.5 py-2 text-sm font-semibold transition-colors ${
-                studioTab === "plan"
-                  ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-                  : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-              }`}
-            >
-              <DocumentIcon />
-              <span className="sm:hidden">Plan</span>
-              <span className="hidden sm:inline">Lesson plan</span>
-              <span className="font-[family-name:var(--font-mono)] tabular-nums">
-                {activeWorkspace.planBlocks.length}
-              </span>
-            </button>
-
-            {activeWorkspace.questions.length > 0 ? (
-              <button
-                id="studio-tab-kahoot"
-                role="tab"
-                type="button"
-                aria-selected={studioTab === "kahoot"}
-                aria-controls="studio-panel"
-                tabIndex={studioTab === "kahoot" ? 0 : -1}
-                onClick={() => setStudioTab("kahoot")}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--rounded-xs)] border px-3.5 py-2 text-sm font-semibold transition-colors ${
-                  studioTab === "kahoot"
-                    ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                }`}
-              >
-                <TrophyIcon />
-                <span className="sm:hidden">Quiz</span>
-                <span className="hidden sm:inline">Student quiz</span>
-                <span className="font-[family-name:var(--font-mono)] tabular-nums">
-                  {activeWorkspace.questions.length}
-                </span>
-              </button>
-            ) : null}
-
-            {activeWorkspace.homework.length > 0 ? (
-              <button
-                id="studio-tab-homework"
-                role="tab"
-                type="button"
-                aria-selected={studioTab === "homework"}
-                aria-controls="studio-panel"
-                tabIndex={studioTab === "homework" ? 0 : -1}
-                onClick={() => setStudioTab("homework")}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--rounded-xs)] border px-3.5 py-2 text-sm font-semibold transition-colors ${
-                  studioTab === "homework"
-                    ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                }`}
-              >
-                Homework
-                <span className="font-[family-name:var(--font-mono)] tabular-nums">
-                  {activeWorkspace.homework.length}
-                </span>
-              </button>
-            ) : null}
-          </div>
+          />
 
           <div
             id="studio-panel"
@@ -1464,7 +1404,13 @@ const LessonStudioContent = (): ReactElement => {
             {studioTab === "slides" && activeWorkspace.slides.length > 0 ? (
               <LessonSlidesPanel
                 slides={activeWorkspace.slides}
+                lessonId={activeWorkspace.id}
+                lessonTitle={activeWorkspace.title}
                 shareCode={activeWorkspace.shareCode}
+                access={activeWorkspace.access}
+                figures={activeWorkspace.figures}
+                hasQuiz={activeWorkspace.questions.length > 0}
+                leaderboard={activeWorkspace.leaderboard}
                 readOnly={activeWorkspace.isSample}
                 dirty={slidesDirty}
                 saving={savingSection === "slides"}
@@ -1473,6 +1419,9 @@ const LessonStudioContent = (): ReactElement => {
                 onSelectedIndexChange={setSlideIndex}
                 onChangeSlides={(slides) =>
                   patchWorkspace(activeWorkspace.id, { slides })
+                }
+                onAccessChange={(access) =>
+                  patchWorkspace(activeWorkspace.id, { access })
                 }
                 onSave={() =>
                   void saveWorkspaceSection(activeWorkspace.id, "slides")
@@ -1548,12 +1497,18 @@ const LessonStudioContent = (): ReactElement => {
           {presenterOpen ? (
             <TeachPresenterModal
               open
+              lessonId={activeWorkspace.id}
               lessonTitle={activeWorkspace.title}
               minutesPerLesson={activeWorkspace.minutesPerLesson}
               slides={activeWorkspace.slides}
               initialIndex={presenterStart}
               shareCode={activeWorkspace.shareCode}
-              leaderboardCount={activeWorkspace.leaderboard.length}
+              access={activeWorkspace.access}
+              hasQuiz={activeWorkspace.questions.length > 0}
+              leaderboard={activeWorkspace.leaderboard}
+              onAccessChange={(access) =>
+                patchWorkspace(activeWorkspace.id, { access })
+              }
               onClose={() => setPresenterOpen(false)}
             />
           ) : null}

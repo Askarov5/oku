@@ -25,7 +25,6 @@ import { getDb } from "./db";
 import type {
   LessonAccess as LessonVisibility,
   LessonPlanBlock,
-  LessonSlide,
   LessonStage,
   LessonListItem,
   LessonWorkspace,
@@ -38,7 +37,13 @@ import {
   createPrebuiltSoccerLesson,
   gradeFromRatio,
   lessonHasMaterials,
+  type StudioFigure,
 } from "./lesson-studio";
+import {
+  isLegacySlidePayload,
+  normalizeSlide,
+  type TeachingSlide,
+} from "./slides";
 import {
   buildReveal,
   grade,
@@ -253,6 +258,17 @@ export const bundleToWorkspace = (
     .filter((row) => row.placement === "homework")
     .map((row) => questionRowToItem(row, options?.hideAnswers));
 
+  const groundingFigures: StudioFigure[] = Array.isArray(
+    lesson.grounding?.figures,
+  )
+    ? (lesson.grounding.figures as StudioFigure[])
+    : [];
+
+  const rawSlides = Array.isArray(lesson.slides) ? lesson.slides : [];
+  const slides = rawSlides
+    .map((item) => normalizeSlide(item, { clampCopy: false }))
+    .filter((item): item is TeachingSlide => item !== null);
+
   return {
     id: lesson.id,
     shareCode: lesson.shareCode,
@@ -273,7 +289,8 @@ export const bundleToWorkspace = (
     stage: mapUiStage(lesson.stage),
     attachments: assets.map(assetToAttachment),
     planBlocks: lesson.planBlocks as LessonPlanBlock[],
-    slides: lesson.slides as LessonSlide[],
+    slides,
+    figures: groundingFigures,
     questions: liveQuestions,
     homework: homeworkQuestions,
     leaderboard: [...liveLeaderboard, ...sampleLeaderboard].sort(
@@ -606,7 +623,11 @@ export const applyLessonPatch = async (
 
   if (body.title !== undefined) patch.title = body.title;
   if (body.planBlocks !== undefined) patch.planBlocks = body.planBlocks;
-  if (body.slides !== undefined) patch.slides = body.slides;
+  if (body.slides !== undefined) {
+    patch.slides = body.slides
+      .map((item) => normalizeSlide(item, { clampCopy: false }))
+      .filter((item): item is TeachingSlide => item !== null) as LessonSlideJson[];
+  }
   if (body.deliverables !== undefined) patch.deliverables = body.deliverables;
   if (body.creativeAngle !== undefined) patch.creativeAngle = body.creativeAngle;
   if (body.audience !== undefined) patch.audience = body.audience;
@@ -640,9 +661,20 @@ export const ensureSampleLesson = async (): Promise<void> => {
 
   if (existing.length > 0) {
     const lessonId = existing[0]!.id;
+    const [existingLesson] = await db
+      .select({ slides: lessons.slides })
+      .from(lessons)
+      .where(eq(lessons.id, lessonId))
+      .limit(1);
+    const needsSlideRefresh = isLegacySlidePayload(existingLesson?.slides ?? []);
+
     await db
       .update(lessons)
-      .set({ access: "public", updatedAt: new Date() })
+      .set({
+        access: "public",
+        updatedAt: new Date(),
+        ...(needsSlideRefresh ? { slides: sample.slides as LessonSlideJson[] } : {}),
+      })
       .where(eq(lessons.id, lessonId));
     const homeworkRows = await db
       .select({ id: quizQuestions.id })
@@ -659,7 +691,7 @@ export const ensureSampleLesson = async (): Promise<void> => {
       await db
         .update(lessons)
         .set({
-          slides: sample.slides,
+          slides: sample.slides as LessonSlideJson[],
           homework: [],
           planBlocks: sample.planBlocks,
           access: "public",

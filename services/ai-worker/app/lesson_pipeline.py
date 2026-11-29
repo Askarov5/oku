@@ -102,6 +102,8 @@ class LessonPipeline:
             resolve_slide_count,
         )
 
+        from app.slide_normalize import build_figure_allowlist, normalize_deck
+
         grounding = lesson.get("grounding") or {}
         plan_blocks = lesson.get("plan_blocks") or []
         deliverables = lesson.get("deliverables") or {
@@ -113,6 +115,11 @@ class LessonPipeline:
         slide_count = resolve_slide_count(deliverables)
         quiz_count = resolve_quiz_count(deliverables)
         homework_count = resolve_homework_count(deliverables)
+
+        with dbmod.connect() as conn:
+            include_assets = lesson_db.list_include_as_slide_assets(
+                conn, lesson_id=lesson["id"]
+            )
 
         def factory() -> LessonMaterialsPayload:
             return mock_materials(grounding, plan_blocks, deliverables, share_code)
@@ -127,36 +134,24 @@ class LessonPipeline:
         if not deliverables.get("slides"):
             slides: list[dict[str, Any]] = []
         else:
-            teaching = [
-                slide
-                for slide in raw_slides
-                if slide.get("kind") != "quiz_launch"
-            ][:slide_count]
-            launch = next(
-                (
-                    slide
-                    for slide in raw_slides
-                    if slide.get("kind") == "quiz_launch"
+            figures = build_figure_allowlist(list(grounding.get("figures") or []))
+            slides = normalize_deck(
+                raw_slides,
+                slide_count=slide_count,
+                clamp_copy=True,
+                figures=figures,
+                lesson_title=str(
+                    lesson.get("title") or grounding.get("unitTitle") or "Lesson"
                 ),
-                None,
-            )
-            if deliverables.get("kahootTest"):
-                if launch is None:
-                    launch = {
-                        "id": "slide-quiz",
-                        "kind": "quiz_launch",
-                        "lessonNumber": 1,
-                        "title": "Quiz check",
-                        "bullets": [f"Open /play/{share_code}"],
-                        "formulaOrCallout": None,
-                        "pageRef": None,
-                        "imageUrl": None,
-                        "imageCaption": None,
-                        "speakerNotes": "Students join on their own devices.",
+                include_as_slide_assets=[
+                    {
+                        "id": str(asset["id"]),
+                        "url": asset["url"],
+                        "name": asset.get("name") or "Upload",
                     }
-                slides = [*teaching, launch]
-            else:
-                slides = teaching
+                    for asset in include_assets
+                ],
+            )
 
         with dbmod.connect() as conn:
             lesson_db.touch_lesson_job(conn, job_id=job["id"])

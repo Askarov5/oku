@@ -30,25 +30,30 @@ const HEADING_CLASS = [
   "mb-2 mt-6 text-sm font-semibold",
 ];
 
-/** Markdown h1 renders one level under the unit title, and so on, never past h6. */
-const headingComponents = (parentLevel: number): Components => {
-  const render = (step: number) => {
-    const level = Math.min(6, Math.max(1, parentLevel + step));
-    const Tag = `h${level}` as HeadingTag;
-    const className = HEADING_CLASS[level] ?? HEADING_CLASS[6];
-    return ({ node: _node, ...props }: { node?: unknown }) => (
-      <Tag className={className} {...props} />
-    );
-  };
-  return {
-    h1: render(1),
-    h2: render(2),
-    h3: render(3),
-    h4: render(4),
-    h5: render(5),
-    h6: render(6),
-  };
-};
+const REMARK_PLUGINS = [remarkGfm, remarkMath];
+const REHYPE_PLUGINS = [rehypeKatex];
+
+/** Stable heading map per parent level so react-markdown can reuse its tree. */
+const HEADING_BY_PARENT: Components[] = [1, 2, 3, 4, 5, 6].map(
+  (parentLevel) => {
+    const render = (step: number) => {
+      const level = Math.min(6, Math.max(1, parentLevel + step));
+      const Tag = `h${level}` as HeadingTag;
+      const className = HEADING_CLASS[level] ?? HEADING_CLASS[6];
+      return ({ node: _node, ...props }: { node?: unknown }) => (
+        <Tag className={className} {...props} />
+      );
+    };
+    return {
+      h1: render(1),
+      h2: render(2),
+      h3: render(3),
+      h4: render(4),
+      h5: render(5),
+      h6: render(6),
+    };
+  },
+);
 
 const baseComponents: Components = {
   p: ({ node: _node, ...props }) => <p className="my-4" {...props} />,
@@ -115,11 +120,12 @@ export const MarkdownDocument = ({
 }: MarkdownViewProps): ReactElement => (
   <div className={compact ? undefined : "[&_.katex-display]:my-4 [&_.katex-display]:overflow-x-auto"}>
     <Markdown
-      remarkPlugins={[remarkGfm, remarkMath]}
-      rehypePlugins={[rehypeKatex]}
+      remarkPlugins={REMARK_PLUGINS}
+      rehypePlugins={REHYPE_PLUGINS}
       components={{
         ...baseComponents,
-        ...headingComponents(headingLevel),
+        ...(HEADING_BY_PARENT[Math.min(6, Math.max(1, headingLevel)) - 1] ??
+          HEADING_BY_PARENT[1]),
         ...(compact ? compactComponents : {}),
         ...components,
       }}

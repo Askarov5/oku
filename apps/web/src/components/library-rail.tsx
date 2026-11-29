@@ -97,7 +97,7 @@ const PageRows = ({
     {pages.map((page) => {
       const active = page.pageNumber === activePage;
       return (
-        <li key={page.id}>
+        <li key={page.id} className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]">
           <Link
             ref={active ? activeRow : undefined}
             href={`/admin/library/${bookId}/pages/${page.pageNumber}`}
@@ -270,7 +270,7 @@ export const LibraryRail = (): ReactElement => {
                           )
                         : [];
                       return (
-                        <li key={unit.orderIndex}>
+                        <li key={unit.orderIndex} className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]">
                           <Link
                             ref={active ? activeRow : undefined}
                             href={unitHref(bookId, unit.orderIndex)}
@@ -305,7 +305,10 @@ export const LibraryRail = (): ReactElement => {
                       );
                     })
                   : tocEntries?.map((entry, index) => (
-                      <li key={`${entry.title}-${entry.printedPage}-${index}`}>
+                      <li
+                        key={`${entry.title}-${entry.printedPage}-${index}`}
+                        className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]"
+                      >
                         <span
                           lang={data.book.language}
                           className={`${rowClass(false)} items-baseline`}
@@ -331,7 +334,7 @@ export const LibraryRail = (): ReactElement => {
                 {matter.map((unit) => {
                   const active = unit.orderIndex === unitIndex;
                   return (
-                    <li key={unit.orderIndex}>
+                    <li key={unit.orderIndex} className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]">
                       <Link
                         ref={active ? activeRow : undefined}
                         href={unitHref(bookId, unit.orderIndex)}

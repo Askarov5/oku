@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from app.lesson_llm import generate_validated, mock_plan, parse_json_object
+from app.lesson_llm import generate_validated, mock_materials, mock_plan, parse_json_object
 from app.lesson_models import LessonPlanPayload
 
 
@@ -61,3 +61,18 @@ def test_invalid_json_retries_once_then_raises() -> None:
 def test_parse_json_object_strips_fences() -> None:
     raw = '```json\n{"title": "T", "planBlocks": []}\n```'
     assert parse_json_object(raw)["title"] == "T"
+
+
+def test_mock_materials_layouts_and_count() -> None:
+    plan = mock_plan(_grounding())
+    payload = mock_materials(
+        _grounding(),
+        [block.model_dump() for block in plan.planBlocks],
+        {"slides": True, "slideCount": 4, "kahootTest": True},
+        "abc123",
+    )
+    assert len(payload.slides) == 4
+    layouts = [slide.layout for slide in payload.slides]
+    assert layouts[0] == "title"
+    assert layouts[-1] == "statement"
+    assert "quiz_launch" not in layouts
