@@ -40,9 +40,14 @@ const HEADING_BY_PARENT: Components[] = [1, 2, 3, 4, 5, 6].map(
       const level = Math.min(6, Math.max(1, parentLevel + step));
       const Tag = `h${level}` as HeadingTag;
       const className = HEADING_CLASS[level] ?? HEADING_CLASS[6];
-      return ({ node: _node, ...props }: { node?: unknown }) => (
-        <Tag className={className} {...props} />
-      );
+      const Heading = ({
+        node: _node,
+        ...props
+      }: {
+        node?: unknown;
+      }): ReactElement => <Tag className={className} {...props} />;
+      Heading.displayName = "MarkdownHeading";
+      return Heading;
     };
     return {
       h1: render(1),
