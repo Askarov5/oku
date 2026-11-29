@@ -247,14 +247,14 @@ export const LessonSlidesPanel = ({
                     <SlideStage slide={slide} />
                   </div>
                   <span className="flex items-start gap-2">
-                    <span className="w-5 shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 block leading-snug">
+                  <span className="w-5 shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 block leading-snug">
                         {slideLabel(slide)}
-                      </span>
-                      <span className="mt-1 block font-[family-name:var(--font-mono)] text-xs text-[var(--text-secondary)]">
+                    </span>
+                    <span className="mt-1 block font-[family-name:var(--font-mono)] text-xs text-[var(--text-secondary)]">
                         {slideLayoutLabel(slide.layout)}
                       </span>
                     </span>
@@ -381,23 +381,23 @@ export const LessonSlidesPanel = ({
                       className="block text-xs font-medium text-[var(--text-secondary)]"
                     >
                       {activeSlide.layout === "title" ? "Title" : "Slide heading"}
-                    </label>
-                    <input
-                      id="slide-title-input"
-                      type="text"
-                      value={activeSlide.title}
-                      onChange={(event) =>
+                  </label>
+                  <input
+                    id="slide-title-input"
+                    type="text"
+                    value={activeSlide.title}
+                    onChange={(event) =>
                         patchActive({ title: event.target.value } as Partial<TeachingSlide>)
-                      }
-                      className={`${fieldClass} mt-1`}
-                    />
-                  </div>
+                    }
+                    className={`${fieldClass} mt-1`}
+                  />
+                </div>
                 ) : null}
 
                 {activeSlide.layout === "title" ? (
                   <>
-                    <div>
-                      <label
+                <div>
+                  <label
                         htmlFor="slide-kicker-input"
                         className="block text-xs font-medium text-[var(--text-secondary)]"
                       >
@@ -443,11 +443,11 @@ export const LessonSlidesPanel = ({
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="slide-points-input"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Key points (one per line)
-                    </label>
-                    <textarea
+                    className="block text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    Key points (one per line)
+                  </label>
+                  <textarea
                       id="slide-points-input"
                       rows={Math.max(4, activeSlide.points.length + 1)}
                       value={activeSlide.points.join("\n")}
@@ -881,15 +881,15 @@ export const LessonSlidesPanel = ({
                         id="slide-question-input"
                         rows={3}
                         value={activeSlide.question}
-                        onChange={(event) =>
-                          updateSlide({
+                    onChange={(event) =>
+                      updateSlide({
                             ...activeSlide,
                             question: event.target.value,
-                          })
-                        }
-                        className={`${fieldClass} mt-1 leading-6`}
-                      />
-                    </div>
+                      })
+                    }
+                    className={`${fieldClass} mt-1 leading-6`}
+                  />
+                </div>
                     <div className="sm:col-span-2">
                       <label
                         htmlFor="slide-hint-input"
@@ -935,7 +935,7 @@ export const LessonSlidesPanel = ({
                         className={`${fieldClass} mt-1 leading-6`}
                       />
                     </div>
-                    <div>
+                <div>
                       <label
                         htmlFor="slide-timesec-input"
                         className="block text-xs font-medium text-[var(--text-secondary)]"

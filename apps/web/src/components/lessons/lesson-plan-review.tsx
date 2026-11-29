@@ -78,6 +78,7 @@ const GrowingField = ({
 
 interface LessonPlanReviewProps {
   workspace: LessonWorkspace;
+  generatingPlan: boolean;
   generatingMaterials: boolean;
   onBackToSetup: () => void;
   onUpdateTitle: (title: string) => void;
@@ -85,11 +86,13 @@ interface LessonPlanReviewProps {
   onReplacePlanBlocks: (blocks: LessonPlanBlock[]) => void;
   onToggleDeliverable: (key: DeliverableToggleKey) => void;
   onUpdateDeliverableCount: (key: DeliverableCountKey, value: number) => void;
+  onRegeneratePlan: () => void;
   onGenerateMaterials: () => void;
 }
 
 export const LessonPlanReview = ({
   workspace,
+  generatingPlan,
   generatingMaterials,
   onBackToSetup,
   onUpdateTitle,
@@ -97,6 +100,7 @@ export const LessonPlanReview = ({
   onReplacePlanBlocks,
   onToggleDeliverable,
   onUpdateDeliverableCount,
+  onRegeneratePlan,
   onGenerateMaterials,
 }: LessonPlanReviewProps): ReactElement => {
   const materialsHintId = useId();
@@ -178,6 +182,10 @@ export const LessonPlanReview = ({
   const materialsLabel = generatingMaterials
     ? "Building slides & quiz…"
     : "Generate materials → Preview";
+  const planBusy = generatingPlan || generatingMaterials;
+  const regeneratePlanLabel = generatingPlan
+    ? "Regenerating plan…"
+    : "Regenerate plan";
 
   return (
     <div
@@ -527,16 +535,27 @@ export const LessonPlanReview = ({
           </div>
         </div>
 
-        <div className="mt-4 hidden lg:block">
+        <div className="mt-4 hidden space-y-2 lg:block">
           <Button
             className="w-full"
-            disabled={generatingMaterials || !anyDeliverableChecked}
+            disabled={planBusy || !anyDeliverableChecked}
             aria-busy={generatingMaterials}
             onClick={onGenerateMaterials}
           >
             <SparklesIcon />
             {materialsLabel}
           </Button>
+          {!workspace.isSample ? (
+            <Button
+              className="w-full"
+              variant="secondary"
+              disabled={planBusy}
+              aria-busy={generatingPlan}
+              onClick={onRegeneratePlan}
+            >
+              {regeneratePlanLabel}
+            </Button>
+          ) : null}
         </div>
       </aside>
     </div>
@@ -551,15 +570,28 @@ export const LessonPlanReview = ({
           {totalPlannedMinutes} min planned
           {!anyDeliverableChecked ? " · pick at least one material" : ""}
         </p>
-        <Button
-          className="w-full"
-          disabled={generatingMaterials || !anyDeliverableChecked}
-          aria-busy={generatingMaterials}
-          onClick={onGenerateMaterials}
-        >
-          <SparklesIcon />
-          {materialsLabel}
-        </Button>
+        <div className="flex flex-col gap-2">
+          <Button
+            className="w-full"
+            disabled={planBusy || !anyDeliverableChecked}
+            aria-busy={generatingMaterials}
+            onClick={onGenerateMaterials}
+          >
+            <SparklesIcon />
+            {materialsLabel}
+          </Button>
+          {!workspace.isSample ? (
+            <Button
+              className="w-full"
+              variant="secondary"
+              disabled={planBusy}
+              aria-busy={generatingPlan}
+              onClick={onRegeneratePlan}
+            >
+              {regeneratePlanLabel}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

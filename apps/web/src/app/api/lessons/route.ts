@@ -1,6 +1,10 @@
 import { lessons } from "@oku/db";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import {
+  isGenerationOptionsError,
+  parseGenerationOptions,
+} from "@/lib/generation-options";
 import { resolveUnitForLesson } from "@/lib/lesson-grounding";
 import {
   buildGrounding,
@@ -38,6 +42,8 @@ interface CreateLessonBody {
   creativeAngle?: string;
   deliverables?: LessonDeliverableFlags;
   attachments?: StudioAttachment[];
+  model?: unknown;
+  instruction?: unknown;
 }
 
 export const POST = async (request: Request): Promise<NextResponse> => {
@@ -47,6 +53,14 @@ export const POST = async (request: Request): Promise<NextResponse> => {
   const body = (await request.json()) as CreateLessonBody;
   if (!body.bookId) {
     return NextResponse.json({ error: "bookId is required" }, { status: 400 });
+  }
+
+  const generation = parseGenerationOptions(body);
+  if (isGenerationOptionsError(generation)) {
+    return NextResponse.json(
+      { error: generation.error },
+      { status: generation.status },
+    );
   }
 
   const resolved = await resolveUnitForLesson({
@@ -134,7 +148,10 @@ export const POST = async (request: Request): Promise<NextResponse> => {
     return NextResponse.json({ error: "Could not create lesson" }, { status: 500 });
   }
 
-  await enqueueLessonJob(lesson.id, "plan");
+  await enqueueLessonJob(lesson.id, "plan", {
+    model: generation.model,
+    instruction: generation.instruction,
+  });
   const bundle = await loadLessonBundle(lesson.id);
   return NextResponse.json(
     { lesson: bundle ? bundleToWorkspace(bundle) : null },

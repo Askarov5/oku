@@ -430,12 +430,15 @@ export const hasActiveJob = async (lessonId: string): Promise<boolean> => {
 export const enqueueLessonJob = async (
   lessonId: string,
   kind: "plan" | "materials",
+  options?: { model?: string | null; instruction?: string | null },
 ): Promise<void> => {
   const db = getDb();
   await db.insert(lessonJobs).values({
     lessonId,
     kind,
     status: "queued",
+    model: options?.model ?? null,
+    instruction: options?.instruction ?? null,
   });
 };
 

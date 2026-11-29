@@ -3,6 +3,10 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import {
+  isGenerationOptionsError,
+  parseGenerationOptions,
+} from "@/lib/generation-options";
+import {
   bundleToWorkspace,
   enqueueLessonJob,
   hasActiveJob,
@@ -26,7 +30,11 @@ export const POST = async (
   const bundle = await loadLessonBundle(id);
   if (!bundle || !teacherCanMutate(bundle.lesson, auth.user.id)) {
     return NextResponse.json(
-      { error: bundle?.lesson.isSample ? "Sample lesson is read-only" : "Lesson not found" },
+      {
+        error: bundle?.lesson.isSample
+          ? "Sample lesson is read-only"
+          : "Lesson not found",
+      },
       { status: bundle ? 403 : 404 },
     );
   }
@@ -42,12 +50,27 @@ export const POST = async (
     );
   }
 
+  const raw = (await request.json().catch(() => ({}))) as {
+    model?: unknown;
+    instruction?: unknown;
+  };
+  const options = parseGenerationOptions(raw);
+  if (isGenerationOptionsError(options)) {
+    return NextResponse.json(
+      { error: options.error },
+      { status: options.status },
+    );
+  }
+
   const db = getDb();
   await db
     .update(lessons)
     .set({ stage: "generating_materials", updatedAt: new Date() })
     .where(eq(lessons.id, id));
-  await enqueueLessonJob(id, "materials");
+  await enqueueLessonJob(id, "materials", {
+    model: options.model,
+    instruction: options.instruction,
+  });
 
   const updated = await loadLessonBundle(id);
   return NextResponse.json({

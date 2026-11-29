@@ -40,7 +40,8 @@ class LessonPipeline:
             if not job:
                 return False
             lesson = lesson_db.get_lesson(conn, job["lesson_id"])
-            saved_model = resolve_lesson_model(conn)
+            # Per-job model (generate dialog) overrides the global setting.
+            saved_model = job.get("model") or resolve_lesson_model(conn)
 
         # LLM work runs without holding the claim connection open.
         try:
@@ -69,8 +70,9 @@ class LessonPipeline:
         saved_model: Any,
     ) -> None:
         grounding = lesson.get("grounding") or {}
+        instruction = str(job.get("instruction") or "")
         payload, model = generate_validated(
-            prompt=plan_prompt(grounding),
+            prompt=plan_prompt(grounding, instruction=instruction),
             model_cls=LessonPlanPayload,
             saved_model=saved_model,
             mock_factory=lambda: mock_plan(grounding),
@@ -121,11 +123,19 @@ class LessonPipeline:
                 conn, lesson_id=lesson["id"]
             )
 
+        instruction = str(job.get("instruction") or "")
+
         def factory() -> LessonMaterialsPayload:
             return mock_materials(grounding, plan_blocks, deliverables, share_code)
 
         payload, model = generate_validated(
-            prompt=materials_prompt(grounding, plan_blocks, deliverables, share_code),
+            prompt=materials_prompt(
+                grounding,
+                plan_blocks,
+                deliverables,
+                share_code,
+                instruction=instruction,
+            ),
             model_cls=LessonMaterialsPayload,
             saved_model=saved_model,
             mock_factory=factory,

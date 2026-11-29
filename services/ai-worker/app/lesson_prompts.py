@@ -11,7 +11,22 @@ def _lang_label(language: str) -> str:
     return "English"
 
 
-def plan_prompt(grounding: dict[str, Any]) -> str:
+def with_teacher_instruction(prompt: str, instruction: str = "") -> str:
+    """Append an optional teacher revision note without changing the JSON contract."""
+    note = instruction.strip()
+    if not note:
+        return prompt
+    return "\n".join(
+        [
+            prompt,
+            "Teacher revision note for this generation. Follow it while keeping "
+            "the required JSON shape.",
+            note,
+        ]
+    )
+
+
+def plan_prompt(grounding: dict[str, Any], instruction: str = "") -> str:
     language = grounding.get("language") or "en"
     figures = grounding.get("figures") or []
     figure_lines = "\n".join(
@@ -20,7 +35,7 @@ def plan_prompt(grounding: dict[str, Any]) -> str:
     ) or "- (none)"
     notes = grounding.get("noteAttachments") or []
     note_block = "\n".join(f"- {note}" for note in notes[:6]) or "- (none)"
-    return f"""You are an experienced Grade school teacher preparing a classroom lesson plan.
+    prompt = f"""You are an experienced Grade school teacher preparing a classroom lesson plan.
 
 Write the lesson plan in {_lang_label(language)}.
 Ground every block in the textbook unit below. The creative angle is a framing instruction, not a replacement for the unit content.
@@ -63,6 +78,7 @@ Teacher notes attached:
 Textbook excerpt:
 {grounding.get('markdownExcerpt') or '(empty)'}
 """
+    return with_teacher_instruction(prompt, instruction)
 
 
 def clamp_deliverable_count(value: Any, fallback: int, *, lo: int = 1, hi: int = 10) -> int:
@@ -90,6 +106,7 @@ def materials_prompt(
     plan_blocks: list[dict[str, Any]],
     deliverables: dict[str, Any],
     share_code: str = "",
+    instruction: str = "",
 ) -> str:
     del share_code  # Quiz QR lives in the app, not on slides.
     language = grounding.get("language") or "en"
@@ -103,7 +120,7 @@ def materials_prompt(
         if item.get("url")
     ) or "- (none)"
 
-    return f"""You are generating classroom teaching slides from an approved lesson plan.
+    prompt = f"""You are generating classroom teaching slides from an approved lesson plan.
 
 Write everything in {_lang_label(language)}.
 Stay faithful to the plan and the textbook unit. The creative angle only frames examples.
@@ -169,3 +186,4 @@ Figures (use figureId only):
 Excerpt:
 {grounding.get('markdownExcerpt') or '(empty)'}
 """
+    return with_teacher_instruction(prompt, instruction)

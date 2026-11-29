@@ -630,7 +630,16 @@ export const lessonJobs = pgTable("lesson_jobs", {
   kind: lessonJobKindEnum("kind").notNull(),
   status: lessonJobStatusEnum("status").notNull().default("queued"),
   error: text("error"),
+  /**
+   * Optional LiteLLM model for this job only. When set, the worker uses it
+   * instead of the global extraction_model setting.
+   */
   model: text("model"),
+  /**
+   * Optional teacher revision note for this job only. Appended to the
+   * plan/materials prompt so a regenerate can steer the next draft.
+   */
+  instruction: text("instruction"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

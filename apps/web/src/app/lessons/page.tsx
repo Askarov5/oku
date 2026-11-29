@@ -15,6 +15,11 @@ import {
   LessonAccessControls,
 } from "@/components/lessons/lesson-access-controls";
 import {
+  LessonGenerateDialog,
+  type LessonGenerateChoice,
+  type LessonGenerateMode,
+} from "@/components/lessons/lesson-generate-dialog";
+import {
   BookOpenIcon,
   DocumentIcon,
   ExternalLinkIcon,
@@ -225,6 +230,8 @@ const LessonStudioContent = (): ReactElement => {
   });
   const [generatingPlan, setGeneratingPlan] = useState(false);
   const [generatingMaterials, setGeneratingMaterials] = useState(false);
+  const [generateDialog, setGenerateDialog] =
+    useState<LessonGenerateMode | null>(null);
   const [presenterOpen, setPresenterOpen] = useState(false);
   const [presenterStart, setPresenterStart] = useState(0);
   const [studioNotice, setStudioNotice] = useState<string | null>(null);
@@ -479,11 +486,12 @@ const LessonStudioContent = (): ReactElement => {
     setStudioTab("book");
   }, []);
 
-  const handleGeneratePlan = (): void => {
+  const handleGeneratePlan = (choice: LessonGenerateChoice): void => {
     const book = books.find((item) => item.id === setupDraft.bookId) ?? books[0];
     const unit = book?.units[setupDraft.unitIndex] ?? book?.units[0];
     if (!book || !unit) {
       setStudioNotice("Choose a book and a unit before generating a lesson plan.");
+      setGenerateDialog(null);
       return;
     }
 
@@ -504,6 +512,8 @@ const LessonStudioContent = (): ReactElement => {
             creativeAngle: setupDraft.creativeAngle,
             deliverables: setupDraft.deliverables,
             attachments: setupDraft.attachments,
+            model: choice.model,
+            ...(choice.instruction ? { instruction: choice.instruction } : {}),
           }),
         });
         const data = (await res.json()) as {
@@ -514,6 +524,7 @@ const LessonStudioContent = (): ReactElement => {
           setStudioNotice(data.error ?? "Could not start plan generation");
           return;
         }
+        setGenerateDialog(null);
         upsertLesson(data.lesson);
         setActiveLessonId(data.lesson.id);
         const finished = await pollLessonUntil(
@@ -532,7 +543,50 @@ const LessonStudioContent = (): ReactElement => {
     })();
   };
 
-  const handleGenerateMaterials = (): void => {
+  const handleRegeneratePlan = (choice: LessonGenerateChoice): void => {
+    if (!activeWorkspace || activeWorkspace.isSample) return;
+    setGeneratingPlan(true);
+    setStudioNotice(null);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/lessons/${activeWorkspace.id}/plan`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: choice.model,
+            ...(choice.instruction ? { instruction: choice.instruction } : {}),
+          }),
+        });
+        const data = (await res.json()) as {
+          lesson?: LessonWorkspace;
+          error?: string;
+        };
+        if (!res.ok || !data.lesson) {
+          setStudioNotice(data.error ?? "Could not regenerate the plan");
+          return;
+        }
+        setGenerateDialog(null);
+        upsertLesson(data.lesson);
+        const finished = await pollLessonUntil(
+          activeWorkspace.id,
+          (lesson) =>
+            lesson.stage === "review_plan" || lesson.dbStage === "review_plan",
+        );
+        if (finished?.jobError) {
+          setStudioNotice(finished.jobError);
+        }
+      } catch {
+        setStudioNotice("Network error while regenerating the plan");
+      } finally {
+        setGeneratingPlan(false);
+      }
+    })();
+  };
+
+  const handleGenerateMaterials = (
+    choice: LessonGenerateChoice,
+    options: { openPreview: boolean },
+  ): void => {
     if (!activeWorkspace || activeWorkspace.isSample) return;
     setGeneratingMaterials(true);
     setStudioNotice(null);
@@ -549,6 +603,11 @@ const LessonStudioContent = (): ReactElement => {
         });
         const res = await fetch(`/api/lessons/${activeWorkspace.id}/materials`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: choice.model,
+            ...(choice.instruction ? { instruction: choice.instruction } : {}),
+          }),
         });
         const data = (await res.json()) as {
           lesson?: LessonWorkspace;
@@ -558,6 +617,7 @@ const LessonStudioContent = (): ReactElement => {
           setStudioNotice(data.error ?? "Could not start materials generation");
           return;
         }
+        setGenerateDialog(null);
         upsertLesson(data.lesson);
         const finished = await pollLessonUntil(
           activeWorkspace.id,
@@ -565,7 +625,11 @@ const LessonStudioContent = (): ReactElement => {
           400,
         );
         if (finished) {
-          openPreviewFromLesson(finished);
+          if (options.openPreview) {
+            openPreviewFromLesson(finished);
+          } else {
+            setWorkflowOverride("studio");
+          }
           if (finished.jobError) setStudioNotice(finished.jobError);
         }
       } catch {
@@ -574,6 +638,21 @@ const LessonStudioContent = (): ReactElement => {
         setGeneratingMaterials(false);
       }
     })();
+  };
+
+  const confirmGenerate = (choice: LessonGenerateChoice): void => {
+    if (!generateDialog) return;
+    if (generateDialog === "plan") {
+      handleGeneratePlan(choice);
+      return;
+    }
+    if (generateDialog === "regenerate-plan") {
+      handleRegeneratePlan(choice);
+      return;
+    }
+    handleGenerateMaterials(choice, {
+      openPreview: generateDialog === "materials",
+    });
   };
 
   /** If the active poll gave up early, keep soft-polling until materials land. */
@@ -1265,13 +1344,16 @@ const LessonStudioContent = (): ReactElement => {
             unitConfirmed={!freshLesson && Boolean(bookIdParam)}
             onChangeDraft={setSetupDraft}
             onUnitSelected={() => setFreshLesson(false)}
-            onGeneratePlan={handleGeneratePlan}
+            onGeneratePlan={() => setGenerateDialog("plan")}
           />
         </div>
       ) : showPlanReview && activeWorkspace ? (
         <div key={`stage-plan-${activeWorkspace.id}`} className="oku-stage-enter">
           <LessonPlanReview
             workspace={activeWorkspace}
+            generatingPlan={
+              generatingPlan || activeWorkspace.stage === "generating_plan"
+            }
             generatingMaterials={
               generatingMaterials ||
               activeWorkspace.stage === "generating_materials"
@@ -1282,7 +1364,8 @@ const LessonStudioContent = (): ReactElement => {
             onReplacePlanBlocks={replacePlanBlocks}
             onToggleDeliverable={toggleWorkspaceDeliverable}
             onUpdateDeliverableCount={updateWorkspaceDeliverableCount}
-            onGenerateMaterials={handleGenerateMaterials}
+            onRegeneratePlan={() => setGenerateDialog("regenerate-plan")}
+            onGenerateMaterials={() => setGenerateDialog("materials")}
           />
         </div>
       ) : showPreview && activeWorkspace ? (
@@ -1331,6 +1414,25 @@ const LessonStudioContent = (): ReactElement => {
                 workspace={activeWorkspace}
                 onAccessChange={handleAccessChange}
               />
+              {!activeWorkspace.isSample ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={
+                    generatingMaterials ||
+                    generatingPlan ||
+                    activeWorkspace.stage === "generating_materials" ||
+                    activeWorkspace.stage === "generating_plan"
+                  }
+                  aria-busy={generatingMaterials}
+                  onClick={() => setGenerateDialog("regenerate-materials")}
+                >
+                  {generatingMaterials ||
+                  activeWorkspace.stage === "generating_materials"
+                    ? "Regenerating…"
+                    : "Regenerate materials"}
+                </Button>
+              ) : null}
               {activeWorkspace.questions.length > 0 &&
               (activeWorkspace.access === "private" ||
                 activeWorkspace.access === "public" ||
@@ -1513,6 +1615,18 @@ const LessonStudioContent = (): ReactElement => {
             />
           ) : null}
         </div>
+      ) : null}
+      {generateDialog ? (
+        <LessonGenerateDialog
+          mode={generateDialog}
+          busy={generatingPlan || generatingMaterials}
+          onClose={() => {
+            if (!generatingPlan && !generatingMaterials) {
+              setGenerateDialog(null);
+            }
+          }}
+          onConfirm={confirmGenerate}
+        />
       ) : null}
     </ThemeShell>
   );
