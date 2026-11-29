@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { InlineMathText } from "@/components/slides/slide-math";
+import { SlideMarkdown } from "@/components/slides/slide-markdown";
 import type { DoNowSlide } from "@/lib/slides";
 
 const formatSeconds = (seconds: number): string => {
@@ -23,7 +23,7 @@ export const DoNowLayout = ({ slide }: { slide: DoNowSlide }): ReactElement => (
       ) : null}
     </div>
     <h2 className="max-w-[1400px] text-[64px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--text-primary)]">
-      <InlineMathText text={slide.prompt} />
+      <SlideMarkdown text={slide.prompt} compact />
     </h2>
   </div>
 );

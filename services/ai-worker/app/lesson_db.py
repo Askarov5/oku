@@ -155,42 +155,127 @@ def write_plan(
     conn.commit()
 
 
+def _is_teacher_slide(slide: dict[str, Any]) -> bool:
+    source = slide.get("source")
+    if source == "teacher":
+        return True
+    if source == "generated":
+        return False
+    sid = str(slide.get("id") or "")
+    return sid.startswith("slide-up-") or sid.startswith("slide-asset-") or (
+        sid.startswith("slide-") and len(sid) > 6 and sid[6:7].isdigit()
+    )
+
+
+def merge_slides_preserving_teacher(
+    existing: list[dict[str, Any]],
+    generated: list[dict[str, Any]],
+    *,
+    replace_teacher: bool,
+) -> list[dict[str, Any]]:
+    """Replace generated slides; keep teacher slides in their previous order."""
+    stamped = [{**slide, "source": "generated"} for slide in generated]
+    if replace_teacher or not existing:
+        return stamped
+
+    new_iter = iter(stamped)
+    result: list[dict[str, Any]] = []
+    for slide in existing:
+        if _is_teacher_slide(slide):
+            result.append({**slide, "source": "teacher"})
+            continue
+        try:
+            result.append(next(new_iter))
+        except StopIteration:
+            pass
+    for leftover in new_iter:
+        result.append(leftover)
+    return result
+
+
 def write_materials(
     conn: psycopg.Connection,
     *,
     lesson_id: UUID | str,
-    slides: list[dict[str, Any]],
-    live_questions: list[dict[str, Any]],
-    homework_questions: list[dict[str, Any]],
+    slides: list[dict[str, Any]] | None,
+    live_questions: list[dict[str, Any]] | None,
+    homework_questions: list[dict[str, Any]] | None,
+    replace_teacher: bool = True,
 ) -> None:
+    """
+    Write materials. Pass None for a section to leave it untouched.
+    When replace_teacher is False, teacher-sourced quiz rows and slides are kept.
+    """
     with conn.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE lessons
-            SET slides = %s,
-                homework = '[]'::jsonb,
-                stage = 'studio',
-                updated_at = NOW()
-            WHERE id = %s
-            """,
-            (Jsonb(slides), lesson_id),
-        )
-        cur.execute("DELETE FROM quiz_questions WHERE lesson_id = %s", (lesson_id,))
+        if slides is not None:
+            cur.execute(
+                """
+                UPDATE lessons
+                SET slides = %s,
+                    homework = '[]'::jsonb,
+                    stage = 'studio',
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (Jsonb(slides), lesson_id),
+            )
+        else:
+            cur.execute(
+                """
+                UPDATE lessons
+                SET stage = 'studio',
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (lesson_id,),
+            )
 
-        def insert_batch(questions: list[dict[str, Any]], placement: str) -> None:
-            for index, question in enumerate(questions):
+        def replace_placement(
+            questions: list[dict[str, Any]] | None,
+            placement: str,
+        ) -> None:
+            if questions is None:
+                return
+            if replace_teacher:
+                cur.execute(
+                    "DELETE FROM quiz_questions WHERE lesson_id = %s AND placement = %s",
+                    (lesson_id, placement),
+                )
+                start_index = 0
+            else:
+                cur.execute(
+                    """
+                    DELETE FROM quiz_questions
+                    WHERE lesson_id = %s
+                      AND placement = %s
+                      AND source = 'generated'
+                    """,
+                    (lesson_id, placement),
+                )
+                cur.execute(
+                    """
+                    SELECT COALESCE(MAX(order_index), -1) AS max_idx
+                    FROM quiz_questions
+                    WHERE lesson_id = %s AND placement = %s
+                    """,
+                    (lesson_id, placement),
+                )
+                row = cur.fetchone()
+                start_index = int(row["max_idx"]) + 1 if row else 0
+
+            for offset, question in enumerate(questions):
                 cur.execute(
                     """
                     INSERT INTO quiz_questions (
                         lesson_id, order_index, placement, kind, prompt, scenario_note,
                         require_explanation, spec, answer_key, explanation,
-                        time_limit_sec, points, concept_id
+                        time_limit_sec, points, concept_id, source
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, 'generated')
                     """,
                     (
                         lesson_id,
-                        index,
+                        start_index + offset,
                         placement,
                         question["kind"],
                         question["prompt"],
@@ -204,8 +289,8 @@ def write_materials(
                     ),
                 )
 
-        insert_batch(live_questions, "live")
-        insert_batch(homework_questions, "homework")
+        replace_placement(live_questions, "live")
+        replace_placement(homework_questions, "homework")
     conn.commit()
 
 

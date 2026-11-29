@@ -11,6 +11,7 @@ import {
   type LessonDeliverablesJson,
   type LessonGroundingJson,
   type LessonJob,
+  type LessonJobOptionsJson,
   type LessonPlanBlockJson,
   type LessonSlideJson,
   type QuizAnswerKeyJson,
@@ -109,6 +110,7 @@ const questionRowToItem = (
       requireExplanation: question.requireExplanation,
       spec: question.spec as QuizSpecJson,
       answerKey: question.answerKey as QuizAnswerKeyJson,
+      source: question.source === "teacher" ? "teacher" : "generated",
     },
     { hideAnswers },
   );
@@ -298,6 +300,7 @@ export const bundleToWorkspace = (
     ),
     homeworkLeaderboard,
     updatedAt: lesson.updatedAt.toISOString(),
+    generationModel: lesson.generationModel ?? null,
     jobStatus: latestJob?.status ?? null,
     jobError: latestJob?.error ?? null,
     dbStage: lesson.stage,
@@ -430,7 +433,11 @@ export const hasActiveJob = async (lessonId: string): Promise<boolean> => {
 export const enqueueLessonJob = async (
   lessonId: string,
   kind: "plan" | "materials",
-  options?: { model?: string | null; instruction?: string | null },
+  options?: {
+    model?: string | null;
+    instruction?: string | null;
+    jobOptions?: LessonJobOptionsJson | null;
+  },
 ): Promise<void> => {
   const db = getDb();
   await db.insert(lessonJobs).values({
@@ -439,7 +446,14 @@ export const enqueueLessonJob = async (
     status: "queued",
     model: options?.model ?? null,
     instruction: options?.instruction ?? null,
+    options: options?.jobOptions ?? null,
   });
+  if (options?.model) {
+    await db
+      .update(lessons)
+      .set({ generationModel: options.model, updatedAt: new Date() })
+      .where(eq(lessons.id, lessonId));
+  }
 };
 
 export const buildGrounding = (input: {
@@ -598,6 +612,7 @@ export const replaceQuestions = async (
         explanation: stored.explanation,
         timeLimitSec: stored.timeLimitSec,
         points: stored.points,
+        source: stored.source,
       };
     }),
   );

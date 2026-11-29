@@ -568,7 +568,12 @@ def normalize_deck(
                 "title": name.rsplit(".", 1)[0] or "Upload",
                 "imageUrl": url,
                 "caption": name,
+                "source": "teacher",
             }
         )
+
+    for slide in slides:
+        if "source" not in slide:
+            slide["source"] = "generated"
 
     return slides

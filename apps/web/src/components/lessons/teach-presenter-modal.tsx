@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { ClockIcon } from "@/components/lessons/lesson-icons";
 import { QuizLaunchSurface } from "@/components/lessons/quiz-launch-surface";
 import { SlideStage } from "@/components/slides";
+import { SlideMarkdown } from "@/components/slides/slide-markdown";
 import type {
   LessonAccess,
   LessonSlide,
@@ -236,11 +237,11 @@ export const TeachPresenterModal = ({
             </div>
 
             {showNotes && slide.speakerNotes ? (
-              <div className="mt-4 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5 text-sm leading-6 text-[var(--text-secondary)]">
+              <div className="mt-4 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5 text-sm leading-6 text-[var(--text-secondary)] [&_p]:my-1">
                 <span className="font-semibold text-[var(--text-primary)]">
                   Speaker cue:{" "}
                 </span>
-                {slide.speakerNotes}
+                <SlideMarkdown text={slide.speakerNotes} />
               </div>
             ) : null}
           </div>

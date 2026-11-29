@@ -29,6 +29,8 @@ export interface OrderingItem {
   text: string;
 }
 
+export type QuizItemSource = "generated" | "teacher";
+
 interface QuizItemBase {
   id: string;
   kind: QuizItemKind;
@@ -38,6 +40,8 @@ interface QuizItemBase {
   timeLimitSec: number;
   points: number;
   requireExplanation: boolean;
+  /** Who last authored this item. Teacher edits are kept on regenerate. */
+  source?: QuizItemSource;
 }
 
 export interface MultipleChoiceItem extends QuizItemBase {

@@ -24,6 +24,7 @@ export const createBlankQuizItem = (kind: QuizItemKind): QuizItem => {
     timeLimitSec: DEFAULT_TIME_LIMITS[kind],
     points: 1000,
     requireExplanation: false,
+    source: "teacher" as const,
   };
   switch (kind) {
     case "multiple_choice":

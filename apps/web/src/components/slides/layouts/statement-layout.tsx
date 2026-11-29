@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
-import { BlockMath, InlineMathText } from "@/components/slides/slide-math";
+import { BlockMath } from "@/components/slides/slide-math";
+import { SlideMarkdown } from "@/components/slides/slide-markdown";
 import type { StatementSlide } from "@/lib/slides";
 
 export const StatementLayout = ({
@@ -9,9 +10,9 @@ export const StatementLayout = ({
 }): ReactElement => (
   <div className="flex h-full flex-col items-center justify-center px-[140px] text-center">
     {slide.sentence ? (
-      <p className="max-w-[1400px] text-[64px] font-bold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)]">
-        <InlineMathText text={slide.sentence} />
-      </p>
+      <div className="max-w-[1400px] text-[64px] font-bold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)] [&_p]:my-0">
+        <SlideMarkdown text={slide.sentence} />
+      </div>
     ) : null}
     {slide.formula ? (
       <div

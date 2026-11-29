@@ -108,11 +108,40 @@ class LessonPipeline:
 
         grounding = lesson.get("grounding") or {}
         plan_blocks = lesson.get("plan_blocks") or []
-        deliverables = lesson.get("deliverables") or {
-            "slides": True,
-            "kahootTest": True,
-            "homework": True,
-        }
+        deliverables = dict(
+            lesson.get("deliverables")
+            or {
+                "slides": True,
+                "kahootTest": True,
+                "homework": True,
+            }
+        )
+        job_options = job.get("options") or {}
+        if not isinstance(job_options, dict):
+            job_options = {}
+
+        # Job options override deliverable counts for this run.
+        if isinstance(job_options.get("slideCount"), (int, float)):
+            deliverables["slideCount"] = int(job_options["slideCount"])
+        if isinstance(job_options.get("quizCount"), (int, float)):
+            deliverables["quizCount"] = int(job_options["quizCount"])
+        if isinstance(job_options.get("homeworkCount"), (int, float)):
+            deliverables["homeworkCount"] = int(job_options["homeworkCount"])
+
+        rebuild_slides = bool(job_options.get("rebuildSlides", True)) and bool(
+            deliverables.get("slides")
+        )
+        rebuild_quiz = bool(job_options.get("rebuildQuiz", True)) and bool(
+            deliverables.get("kahootTest")
+        )
+        rebuild_homework = bool(job_options.get("rebuildHomework", True)) and bool(
+            deliverables.get("homework")
+        )
+        # First-time materials (no options) replace everything.
+        replace_teacher = bool(
+            job_options.get("replaceTeacherEdits", not bool(job_options))
+        )
+
         share_code = lesson["share_code"]
         slide_count = resolve_slide_count(deliverables)
         quiz_count = resolve_quiz_count(deliverables)
@@ -125,14 +154,24 @@ class LessonPipeline:
 
         instruction = str(job.get("instruction") or "")
 
+        # Prompt only asks for sections that will be rebuilt.
+        prompt_deliverables = {
+            **deliverables,
+            "slides": rebuild_slides,
+            "kahootTest": rebuild_quiz,
+            "homework": rebuild_homework,
+        }
+
         def factory() -> LessonMaterialsPayload:
-            return mock_materials(grounding, plan_blocks, deliverables, share_code)
+            return mock_materials(
+                grounding, plan_blocks, prompt_deliverables, share_code
+            )
 
         payload, model = generate_validated(
             prompt=materials_prompt(
                 grounding,
                 plan_blocks,
-                deliverables,
+                prompt_deliverables,
                 share_code,
                 instruction=instruction,
             ),
@@ -140,12 +179,13 @@ class LessonPipeline:
             saved_model=saved_model,
             mock_factory=factory,
         )
-        raw_slides = [slide.model_dump() for slide in payload.slides]
-        if not deliverables.get("slides"):
-            slides: list[dict[str, Any]] = []
-        else:
+
+        existing_slides = list(lesson.get("slides") or [])
+        slides_out: list[dict[str, Any]] | None = None
+        if rebuild_slides:
+            raw_slides = [slide.model_dump() for slide in payload.slides]
             figures = build_figure_allowlist(list(grounding.get("figures") or []))
-            slides = normalize_deck(
+            generated = normalize_deck(
                 raw_slides,
                 slide_count=slide_count,
                 clamp_copy=True,
@@ -160,15 +200,22 @@ class LessonPipeline:
                         "name": asset.get("name") or "Upload",
                     }
                     for asset in include_assets
-                ],
+                ]
+                if replace_teacher or not existing_slides
+                else [],
+            )
+            slides_out = lesson_db.merge_slides_preserving_teacher(
+                existing_slides,
+                generated,
+                replace_teacher=replace_teacher,
             )
 
         with dbmod.connect() as conn:
             lesson_db.touch_lesson_job(conn, job_id=job["id"])
 
-        live_questions: list[dict[str, Any]] = []
-        homework_questions: list[dict[str, Any]] = []
-        if deliverables.get("kahootTest"):
+        live_questions: list[dict[str, Any]] | None = None
+        homework_questions: list[dict[str, Any]] | None = None
+        if rebuild_quiz:
             live_questions = [
                 item.to_storage()
                 for item in generate_live_set(
@@ -180,7 +227,7 @@ class LessonPipeline:
             ]
             with dbmod.connect() as conn:
                 lesson_db.touch_lesson_job(conn, job_id=job["id"])
-        if deliverables.get("homework"):
+        if rebuild_homework:
             homework_questions = [
                 item.to_storage()
                 for item in generate_homework_set(
@@ -197,9 +244,10 @@ class LessonPipeline:
             lesson_db.write_materials(
                 conn,
                 lesson_id=lesson["id"],
-                slides=slides,
+                slides=slides_out,
                 live_questions=live_questions,
                 homework_questions=homework_questions,
+                replace_teacher=replace_teacher,
             )
             lesson_db.finish_lesson_job(
                 conn,

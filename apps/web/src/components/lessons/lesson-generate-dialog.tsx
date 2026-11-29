@@ -2,7 +2,7 @@
 
 import { Button, Notice, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminDialog } from "@/components/admin-dialog";
 import {
   LESSON_MODELS_ENDPOINT,
@@ -14,6 +14,17 @@ import type {
   ModelOption,
   ProviderId,
 } from "@/lib/extraction-model";
+import {
+  countTeacherQuestions,
+  countTeacherSlides,
+  defaultMaterialsRegenerateOptions,
+  type MaterialsRegenerateOptions,
+} from "@/lib/materials-regenerate";
+import type { LessonWorkspace } from "@/lib/lesson-studio";
+import {
+  DELIVERABLE_COUNT_MAX,
+  DELIVERABLE_COUNT_MIN,
+} from "@/lib/lesson-studio";
 import { RETRY_INSTRUCTION_MAX } from "@/lib/retry-instruction";
 
 export type LessonGenerateMode =
@@ -25,11 +36,16 @@ export type LessonGenerateMode =
 export interface LessonGenerateChoice {
   model: string;
   instruction: string;
+  materialsOptions?: MaterialsRegenerateOptions;
 }
 
 interface LessonGenerateDialogProps {
   mode: LessonGenerateMode;
   busy: boolean;
+  /** Model last used on this lesson; preferred over the global default. */
+  initialModel?: string | null;
+  /** Needed for regenerate-materials counts and context. */
+  workspace?: LessonWorkspace | null;
   onClose: () => void;
   onConfirm: (choice: LessonGenerateChoice) => void;
 }
@@ -72,7 +88,7 @@ const copyFor = (
       return {
         title: "Regenerate materials",
         description:
-          "New slides and quiz will replace the current studio when generation finishes. Add a note to correct what the last build missed.",
+          "Choose what to rebuild. Teacher-added slides and questions stay unless you ask to replace them.",
         confirmLabel: busy ? "Queuing…" : "Regenerate materials",
       };
   }
@@ -80,10 +96,18 @@ const copyFor = (
 
 type LoadState = "loading" | "ready" | "failed";
 
+const clampCount = (value: number): number =>
+  Math.min(
+    DELIVERABLE_COUNT_MAX,
+    Math.max(DELIVERABLE_COUNT_MIN, Math.round(value) || DELIVERABLE_COUNT_MIN),
+  );
+
 /** Model and optional revision note for plan or materials generation. */
 export const LessonGenerateDialog = ({
   mode,
   busy,
+  initialModel = null,
+  workspace = null,
   onClose,
   onConfirm,
 }: LessonGenerateDialogProps): ReactElement => {
@@ -93,6 +117,18 @@ export const LessonGenerateDialog = ({
   const [model, setModel] = useState("");
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [materialsOptions, setMaterialsOptions] =
+    useState<MaterialsRegenerateOptions | null>(() =>
+      mode === "regenerate-materials" && workspace
+        ? defaultMaterialsRegenerateOptions(workspace)
+        : null,
+    );
+
+  useEffect(() => {
+    if (mode === "regenerate-materials" && workspace) {
+      setMaterialsOptions(defaultMaterialsRegenerateOptions(workspace));
+    }
+  }, [mode, workspace]);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,7 +145,12 @@ export const LessonGenerateDialog = ({
         if (cancelled) return;
         setOptions(data.options);
         setListed(data.listed);
-        setModel(data.model ?? "");
+        const preferred =
+          initialModel &&
+          data.options.some((option) => option.id === initialModel)
+            ? initialModel
+            : (data.model ?? "");
+        setModel(preferred);
         setLoad("ready");
       } catch {
         if (!cancelled) setLoad("failed");
@@ -118,9 +159,42 @@ export const LessonGenerateDialog = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialModel]);
 
   const { title, description, confirmLabel } = copyFor(mode, busy);
+
+  const contextLine = useMemo(() => {
+    if (mode !== "regenerate-materials" || !workspace || !materialsOptions) {
+      return null;
+    }
+    const teacherSlides = countTeacherSlides(workspace.slides);
+    const teacherQs = countTeacherQuestions(workspace.questions);
+    const teacherHw = countTeacherQuestions(workspace.homework);
+    const parts: string[] = [];
+    if (materialsOptions.rebuildSlides) {
+      parts.push(
+        teacherSlides > 0 && !materialsOptions.replaceTeacherEdits
+          ? `${materialsOptions.slideCount} new slides · keep ${teacherSlides} of yours`
+          : `${materialsOptions.slideCount} slides`,
+      );
+    }
+    if (materialsOptions.rebuildQuiz) {
+      parts.push(
+        teacherQs > 0 && !materialsOptions.replaceTeacherEdits
+          ? `${materialsOptions.quizCount} new quiz Qs · keep ${teacherQs}`
+          : `${materialsOptions.quizCount} quiz Qs`,
+      );
+    }
+    if (materialsOptions.rebuildHomework) {
+      parts.push(
+        teacherHw > 0 && !materialsOptions.replaceTeacherEdits
+          ? `${materialsOptions.homeworkCount} new homework · keep ${teacherHw}`
+          : `${materialsOptions.homeworkCount} homework`,
+      );
+    }
+    if (parts.length === 0) return "Pick at least one section to rebuild.";
+    return parts.join(" · ");
+  }, [materialsOptions, mode, workspace]);
 
   const submit = (): void => {
     if (busy) return;
@@ -128,8 +202,28 @@ export const LessonGenerateDialog = ({
       setError("Choose a model");
       return;
     }
+    if (
+      mode === "regenerate-materials" &&
+      materialsOptions &&
+      !materialsOptions.rebuildSlides &&
+      !materialsOptions.rebuildQuiz &&
+      !materialsOptions.rebuildHomework
+    ) {
+      setError("Pick at least one section to rebuild");
+      return;
+    }
     setError(null);
-    onConfirm({ model, instruction: instruction.trim() });
+    onConfirm({
+      model,
+      instruction: instruction.trim(),
+      ...(mode === "regenerate-materials" && materialsOptions
+        ? { materialsOptions }
+        : {}),
+    });
+  };
+
+  const patchMaterials = (patch: Partial<MaterialsRegenerateOptions>): void => {
+    setMaterialsOptions((prev) => (prev ? { ...prev, ...patch } : prev));
   };
 
   return (
@@ -201,6 +295,118 @@ export const LessonGenerateDialog = ({
                 models are shown.
               </Notice>
             ) : null}
+
+            {mode === "regenerate-materials" && materialsOptions ? (
+              <div className="flex flex-col gap-3 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] p-3">
+                <p className="text-sm font-medium">Rebuild</p>
+                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <span className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={materialsOptions.rebuildSlides}
+                      disabled={busy}
+                      onChange={(event) =>
+                        patchMaterials({ rebuildSlides: event.target.checked })
+                      }
+                      className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
+                    />
+                    Slides
+                  </span>
+                  <input
+                    type="number"
+                    min={DELIVERABLE_COUNT_MIN}
+                    max={DELIVERABLE_COUNT_MAX}
+                    aria-label="Number of teaching slides"
+                    disabled={busy || !materialsOptions.rebuildSlides}
+                    value={materialsOptions.slideCount}
+                    onChange={(event) =>
+                      patchMaterials({
+                        slideCount: clampCount(Number(event.target.value)),
+                      })
+                    }
+                    className="w-16 rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right font-[family-name:var(--font-mono)] text-xs tabular-nums"
+                  />
+                </label>
+                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <span className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={materialsOptions.rebuildQuiz}
+                      disabled={busy}
+                      onChange={(event) =>
+                        patchMaterials({ rebuildQuiz: event.target.checked })
+                      }
+                      className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
+                    />
+                    Quiz
+                  </span>
+                  <input
+                    type="number"
+                    min={DELIVERABLE_COUNT_MIN}
+                    max={DELIVERABLE_COUNT_MAX}
+                    aria-label="Number of quiz questions"
+                    disabled={busy || !materialsOptions.rebuildQuiz}
+                    value={materialsOptions.quizCount}
+                    onChange={(event) =>
+                      patchMaterials({
+                        quizCount: clampCount(Number(event.target.value)),
+                      })
+                    }
+                    className="w-16 rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right font-[family-name:var(--font-mono)] text-xs tabular-nums"
+                  />
+                </label>
+                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <span className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={materialsOptions.rebuildHomework}
+                      disabled={busy}
+                      onChange={(event) =>
+                        patchMaterials({
+                          rebuildHomework: event.target.checked,
+                        })
+                      }
+                      className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
+                    />
+                    Homework
+                  </span>
+                  <input
+                    type="number"
+                    min={DELIVERABLE_COUNT_MIN}
+                    max={DELIVERABLE_COUNT_MAX}
+                    aria-label="Number of homework practices"
+                    disabled={busy || !materialsOptions.rebuildHomework}
+                    value={materialsOptions.homeworkCount}
+                    onChange={(event) =>
+                      patchMaterials({
+                        homeworkCount: clampCount(Number(event.target.value)),
+                      })
+                    }
+                    className="w-16 rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right font-[family-name:var(--font-mono)] text-xs tabular-nums"
+                  />
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={materialsOptions.replaceTeacherEdits}
+                    disabled={busy}
+                    onChange={(event) =>
+                      patchMaterials({
+                        replaceTeacherEdits: event.target.checked,
+                      })
+                    }
+                    className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
+                  />
+                  Replace what I added or edited
+                </label>
+                {contextLine ? (
+                  <p className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-secondary)]">
+                    {contextLine}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
             <label className="block text-sm">
               <span className="font-medium">Revision note</span>
               <textarea

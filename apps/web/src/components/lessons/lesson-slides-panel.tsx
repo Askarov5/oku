@@ -7,6 +7,7 @@ import {
   TrashIcon,
   fieldClass,
 } from "@oku/ui";
+import dynamic from "next/dynamic";
 import type { ChangeEvent, ReactElement } from "react";
 import { useId, useRef, useState } from "react";
 import { HelpMark } from "@/components/help-mark";
@@ -33,6 +34,18 @@ import {
   type SlideLayout,
   type TeachingSlide,
 } from "@/lib/slides";
+import {
+  slideItemsToMarkdown,
+  slideMarkdownToItems,
+} from "@/lib/slides/item-markdown";
+
+const SlideRichText = dynamic(
+  () =>
+    import("@/components/slides/slide-rich-text").then(
+      (mod) => mod.SlideRichText,
+    ),
+  { ssr: false },
+);
 
 interface LessonSlidesPanelProps {
   slides: LessonSlide[];
@@ -62,12 +75,6 @@ const readImageDataUrl = (file: File): Promise<string> =>
     reader.onerror = () => reject(new Error("Read failed"));
     reader.readAsDataURL(file);
   });
-
-const linesToList = (value: string): string[] =>
-  value
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line, index, all) => line.length > 0 || index < all.length - 1);
 
 export const LessonSlidesPanel = ({
   slides,
@@ -114,7 +121,9 @@ export const LessonSlidesPanel = ({
 
   const updateSlide = (next: TeachingSlide): void => {
     onChangeSlides(
-      slides.map((slide, idx) => (idx === safeIndex ? next : slide)),
+      slides.map((slide, idx) =>
+        idx === safeIndex ? { ...next, source: "teacher" } : slide,
+      ),
     );
   };
 
@@ -157,17 +166,67 @@ export const LessonSlidesPanel = ({
     const uploaded: TeachingSlide[] = [];
     for (const file of files) {
       if (!file.type.startsWith("image/")) continue;
-      const imageUrl = await readImageDataUrl(file);
-      uploaded.push({
-        id: `slide-up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        layout: "figure",
-        lessonNumber: 1,
-        title: file.name.replace(/\.[^.]+$/, ""),
-        imageUrl,
-        caption: file.name,
-        pageRef: null,
-        speakerNotes: "Explain this uploaded visual before advancing.",
-      });
+      const form = new FormData();
+      form.set("kind", "image");
+      form.set("name", file.name);
+      form.set("includeAsSlide", "false");
+      form.set("useInAi", "false");
+      form.set("file", file);
+      try {
+        const res = await fetch(`/api/lessons/${lessonId}/assets`, {
+          method: "POST",
+          body: form,
+        });
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          lesson?: { attachments?: Array<{ url?: string | null; name: string }> };
+          asset?: { url?: string | null; name?: string };
+        };
+        const asset =
+          data.asset ??
+          data.lesson?.attachments?.[data.lesson.attachments.length - 1];
+        const imageUrl = asset?.url;
+        if (!imageUrl) {
+          // Fall back to an in-browser data URL if storage did not return a URL.
+          const dataUrl = await readImageDataUrl(file);
+          uploaded.push({
+            id: `slide-up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            layout: "figure",
+            lessonNumber: 1,
+            title: file.name.replace(/\.[^.]+$/, ""),
+            imageUrl: dataUrl,
+            caption: file.name,
+            pageRef: null,
+            speakerNotes: "Explain this uploaded visual before advancing.",
+            source: "teacher",
+          });
+          continue;
+        }
+        uploaded.push({
+          id: `slide-up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          layout: "figure",
+          lessonNumber: 1,
+          title: file.name.replace(/\.[^.]+$/, ""),
+          imageUrl,
+          caption: file.name,
+          pageRef: null,
+          speakerNotes: "Explain this uploaded visual before advancing.",
+          source: "teacher",
+        });
+      } catch {
+        const dataUrl = await readImageDataUrl(file);
+        uploaded.push({
+          id: `slide-up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          layout: "figure",
+          lessonNumber: 1,
+          title: file.name.replace(/\.[^.]+$/, ""),
+          imageUrl: dataUrl,
+          caption: file.name,
+          pageRef: null,
+          speakerNotes: "Explain this uploaded visual before advancing.",
+          source: "teacher",
+        });
+      }
     }
 
     if (uploaded.length === 0) {
@@ -376,64 +435,57 @@ export const LessonSlidesPanel = ({
 
                 {"title" in activeSlide ? (
                   <div className="sm:col-span-2">
-                    <label
-                      htmlFor="slide-title-input"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
+                    <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                       {activeSlide.layout === "title" ? "Title" : "Slide heading"}
-                  </label>
-                  <input
-                    id="slide-title-input"
-                    type="text"
-                    value={activeSlide.title}
-                    onChange={(event) =>
-                        patchActive({ title: event.target.value } as Partial<TeachingSlide>)
-                    }
-                    className={`${fieldClass} mt-1`}
-                  />
-                </div>
+                    </label>
+                    <SlideRichText
+                      id="slide-title-input"
+                      label={
+                        activeSlide.layout === "title"
+                          ? "Title"
+                          : "Slide heading"
+                      }
+                      value={activeSlide.title}
+                      compact
+                      disabled={readOnly}
+                      minHeightClassName="min-h-[2.5rem]"
+                      onChange={(next) =>
+                        patchActive({
+                          title: next,
+                        } as Partial<TeachingSlide>)
+                      }
+                    />
+                  </div>
                 ) : null}
 
                 {activeSlide.layout === "title" ? (
                   <>
-                <div>
-                  <label
-                        htmlFor="slide-kicker-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Kicker
                       </label>
-                      <input
-                        id="slide-kicker-input"
-                        type="text"
+                      <SlideRichText
+                        label="Kicker"
                         value={activeSlide.kicker}
-                        onChange={(event) =>
-                          updateSlide({
-                            ...activeSlide,
-                            kicker: event.target.value,
-                          })
+                        compact
+                        disabled={readOnly}
+                        minHeightClassName="min-h-[2.5rem]"
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, kicker: next })
                         }
-                        className={`${fieldClass} mt-1`}
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-lede-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Supporting line
                       </label>
-                      <textarea
-                        id="slide-lede-input"
-                        rows={2}
+                      <SlideRichText
+                        label="Supporting line"
                         value={activeSlide.lede}
-                        onChange={(event) =>
-                          updateSlide({
-                            ...activeSlide,
-                            lede: event.target.value,
-                          })
+                        disabled={readOnly}
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, lede: next })
                         }
-                        className={`${fieldClass} mt-1 leading-6`}
                       />
                     </div>
                   </>
@@ -441,23 +493,19 @@ export const LessonSlidesPanel = ({
 
                 {activeSlide.layout === "concept" ? (
                   <div className="sm:col-span-2">
-                    <label
-                      htmlFor="slide-points-input"
-                    className="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Key points (one per line)
-                  </label>
-                  <textarea
-                      id="slide-points-input"
-                      rows={Math.max(4, activeSlide.points.length + 1)}
-                      value={activeSlide.points.join("\n")}
-                      onChange={(event) =>
+                    <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                      Body
+                    </label>
+                    <SlideRichText
+                      label="Key points"
+                      value={slideItemsToMarkdown(activeSlide.points, "bullet")}
+                      disabled={readOnly}
+                      onChange={(next) =>
                         updateSlide({
                           ...activeSlide,
-                          points: linesToList(event.target.value),
+                          points: slideMarkdownToItems(next),
                         })
                       }
-                      className={`${fieldClass} mt-1 leading-6`}
                     />
                   </div>
                 ) : null}
@@ -465,23 +513,19 @@ export const LessonSlidesPanel = ({
                 {activeSlide.layout === "steps" ? (
                   <>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-steps-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
-                        Steps (one per line)
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                        Steps
                       </label>
-                      <textarea
-                        id="slide-steps-input"
-                        rows={Math.max(4, activeSlide.steps.length + 1)}
-                        value={activeSlide.steps.join("\n")}
-                        onChange={(event) =>
+                      <SlideRichText
+                        label="Steps"
+                        value={slideItemsToMarkdown(activeSlide.steps, "ordered")}
+                        disabled={readOnly}
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
-                            steps: linesToList(event.target.value),
+                            steps: slideMarkdownToItems(next),
                           })
                         }
-                        className={`${fieldClass} mt-1 leading-6`}
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -495,6 +539,7 @@ export const LessonSlidesPanel = ({
                         id="slide-formula-input"
                         type="text"
                         value={activeSlide.formula ?? ""}
+                        disabled={readOnly}
                         onChange={(event) =>
                           updateSlide({
                             ...activeSlide,
@@ -509,80 +554,80 @@ export const LessonSlidesPanel = ({
 
                 {activeSlide.layout === "compare" ? (
                   <>
-                    <div>
-                      <label
-                        htmlFor="slide-left-label"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Left label
                       </label>
-                      <input
-                        id="slide-left-label"
-                        type="text"
+                      <SlideRichText
+                        label="Left label"
                         value={activeSlide.left.label}
-                        onChange={(event) =>
+                        compact
+                        disabled={readOnly}
+                        minHeightClassName="min-h-[2.5rem]"
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
-                            left: {
-                              ...activeSlide.left,
-                              label: event.target.value,
-                            },
+                            left: { ...activeSlide.left, label: next },
                           })
                         }
-                        className={`${fieldClass} mt-1`}
                       />
-                      <textarea
-                        aria-label="Left points"
-                        rows={4}
-                        value={activeSlide.left.points.join("\n")}
-                        onChange={(event) =>
+                      <label className="mb-1.5 mt-3 block text-xs font-medium text-[var(--text-secondary)]">
+                        Left body
+                      </label>
+                      <SlideRichText
+                        label="Left points"
+                        value={slideItemsToMarkdown(
+                          activeSlide.left.points,
+                          "bullet",
+                        )}
+                        disabled={readOnly}
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
                             left: {
                               ...activeSlide.left,
-                              points: linesToList(event.target.value),
+                              points: slideMarkdownToItems(next),
                             },
                           })
                         }
-                        className={`${fieldClass} mt-2 leading-6`}
                       />
                     </div>
-                    <div>
-                      <label
-                        htmlFor="slide-right-label"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Right label
                       </label>
-                      <input
-                        id="slide-right-label"
-                        type="text"
+                      <SlideRichText
+                        label="Right label"
                         value={activeSlide.right.label}
-                        onChange={(event) =>
+                        compact
+                        disabled={readOnly}
+                        minHeightClassName="min-h-[2.5rem]"
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
-                            right: {
-                              ...activeSlide.right,
-                              label: event.target.value,
-                            },
+                            right: { ...activeSlide.right, label: next },
                           })
                         }
-                        className={`${fieldClass} mt-1`}
                       />
-                      <textarea
-                        aria-label="Right points"
-                        rows={4}
-                        value={activeSlide.right.points.join("\n")}
-                        onChange={(event) =>
+                      <label className="mb-1.5 mt-3 block text-xs font-medium text-[var(--text-secondary)]">
+                        Right body
+                      </label>
+                      <SlideRichText
+                        label="Right points"
+                        value={slideItemsToMarkdown(
+                          activeSlide.right.points,
+                          "bullet",
+                        )}
+                        disabled={readOnly}
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
                             right: {
                               ...activeSlide.right,
-                              points: linesToList(event.target.value),
+                              points: slideMarkdownToItems(next),
                             },
                           })
                         }
-                        className={`${fieldClass} mt-2 leading-6`}
                       />
                     </div>
                   </>
@@ -591,23 +636,19 @@ export const LessonSlidesPanel = ({
                 {activeSlide.layout === "statement" ? (
                   <>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-sentence-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Sentence
                       </label>
-                      <textarea
-                        id="slide-sentence-input"
-                        rows={3}
+                      <SlideRichText
+                        label="Sentence"
                         value={activeSlide.sentence ?? ""}
-                        onChange={(event) =>
+                        disabled={readOnly}
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
-                            sentence: event.target.value || null,
+                            sentence: next || null,
                           })
                         }
-                        className={`${fieldClass} mt-1 leading-6`}
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -621,6 +662,7 @@ export const LessonSlidesPanel = ({
                         id="slide-statement-formula"
                         type="text"
                         value={activeSlide.formula ?? ""}
+                        disabled={readOnly}
                         onChange={(event) =>
                           updateSlide({
                             ...activeSlide,
@@ -636,23 +678,16 @@ export const LessonSlidesPanel = ({
                 {activeSlide.layout === "figure" ? (
                   <>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-caption-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Caption
                       </label>
-                      <input
-                        id="slide-caption-input"
-                        type="text"
+                      <SlideRichText
+                        label="Caption"
                         value={activeSlide.caption}
-                        onChange={(event) =>
-                          updateSlide({
-                            ...activeSlide,
-                            caption: event.target.value,
-                          })
+                        disabled={readOnly}
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, caption: next })
                         }
-                        className={`${fieldClass} mt-1`}
                       />
                     </div>
                     {availableFigures.length > 0 ? (
@@ -694,87 +729,67 @@ export const LessonSlidesPanel = ({
 
                 {activeSlide.layout === "objectives" ? (
                   <div className="sm:col-span-2">
-                    <label
-                      htmlFor="slide-objectives-input"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Objectives (one per line)
+                    <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                      Objectives
                     </label>
-                    <textarea
-                      id="slide-objectives-input"
-                      rows={Math.max(4, activeSlide.items.length + 1)}
-                      value={activeSlide.items.join("\n")}
-                      onChange={(event) =>
+                    <SlideRichText
+                      label="Objectives"
+                      value={slideItemsToMarkdown(activeSlide.items, "ordered")}
+                      disabled={readOnly}
+                      onChange={(next) =>
                         updateSlide({
                           ...activeSlide,
-                          items: linesToList(event.target.value),
+                          items: slideMarkdownToItems(next),
                         })
                       }
-                      className={`${fieldClass} mt-1 leading-6`}
                     />
                   </div>
                 ) : null}
 
                 {activeSlide.layout === "definition" ? (
                   <>
-                    <div>
-                      <label
-                        htmlFor="slide-term-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Term
                       </label>
-                      <input
-                        id="slide-term-input"
-                        type="text"
+                      <SlideRichText
+                        label="Term"
                         value={activeSlide.term}
-                        onChange={(event) =>
-                          updateSlide({
-                            ...activeSlide,
-                            term: event.target.value,
-                          })
+                        compact
+                        disabled={readOnly}
+                        minHeightClassName="min-h-[2.5rem]"
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, term: next })
                         }
-                        className={`${fieldClass} mt-1`}
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-definition-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Definition
                       </label>
-                      <textarea
-                        id="slide-definition-input"
-                        rows={3}
+                      <SlideRichText
+                        label="Definition"
                         value={activeSlide.definition}
-                        onChange={(event) =>
-                          updateSlide({
-                            ...activeSlide,
-                            definition: event.target.value,
-                          })
+                        disabled={readOnly}
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, definition: next })
                         }
-                        className={`${fieldClass} mt-1 leading-6`}
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-example-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Example (optional)
                       </label>
-                      <input
-                        id="slide-example-input"
-                        type="text"
+                      <SlideRichText
+                        label="Example"
                         value={activeSlide.example ?? ""}
-                        onChange={(event) =>
+                        disabled={readOnly}
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
-                            example: event.target.value || null,
+                            example: next || null,
                           })
                         }
-                        className={`${fieldClass} mt-1`}
                       />
                     </div>
                   </>
@@ -783,23 +798,16 @@ export const LessonSlidesPanel = ({
                 {activeSlide.layout === "quote" ? (
                   <>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-quote-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Quote
                       </label>
-                      <textarea
-                        id="slide-quote-input"
-                        rows={3}
+                      <SlideRichText
+                        label="Quote"
                         value={activeSlide.quote}
-                        onChange={(event) =>
-                          updateSlide({
-                            ...activeSlide,
-                            quote: event.target.value,
-                          })
+                        disabled={readOnly}
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, quote: next })
                         }
-                        className={`${fieldClass} mt-1 leading-6`}
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -813,6 +821,7 @@ export const LessonSlidesPanel = ({
                         id="slide-attribution-input"
                         type="text"
                         value={activeSlide.attribution ?? ""}
+                        disabled={readOnly}
                         onChange={(event) =>
                           updateSlide({
                             ...activeSlide,
@@ -826,88 +835,96 @@ export const LessonSlidesPanel = ({
                 ) : null}
 
                 {activeSlide.layout === "timeline" ? (
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="slide-timeline-input"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Events (label | detail, one per line)
-                    </label>
-                    <textarea
-                      id="slide-timeline-input"
-                      rows={Math.max(4, activeSlide.events.length + 1)}
-                      value={activeSlide.events
-                        .map((event) =>
-                          event.label
-                            ? `${event.label} | ${event.detail}`
-                            : event.detail,
-                        )
-                        .join("\n")}
-                      onChange={(event) =>
+                  <div className="sm:col-span-2 space-y-3">
+                    <p className="text-xs font-medium text-[var(--text-secondary)]">
+                      Timeline events
+                    </p>
+                    {activeSlide.events.map((event, index) => (
+                      <div
+                        key={`event-${index}`}
+                        className="rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] p-3"
+                      >
+                        <input
+                          type="text"
+                          aria-label={`Event ${index + 1} label`}
+                          value={event.label}
+                          disabled={readOnly}
+                          onChange={(change) => {
+                            const events = [...activeSlide.events];
+                            events[index] = {
+                              ...event,
+                              label: change.target.value,
+                            };
+                            updateSlide({ ...activeSlide, events });
+                          }}
+                          className={`${fieldClass} mb-2`}
+                          placeholder="Label"
+                        />
+                        <SlideRichText
+                          label={`Event ${index + 1} detail`}
+                          value={event.detail}
+                          disabled={readOnly}
+                          onChange={(next) => {
+                            const events = [...activeSlide.events];
+                            events[index] = { ...event, detail: next };
+                            updateSlide({ ...activeSlide, events });
+                          }}
+                        />
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={readOnly}
+                      onClick={() =>
                         updateSlide({
                           ...activeSlide,
-                          events: linesToList(event.target.value).map(
-                            (line, index) => {
-                              const pipe = line.indexOf("|");
-                              if (pipe === -1) {
-                                return {
-                                  label: String(index + 1),
-                                  detail: line.trim(),
-                                };
-                              }
-                              return {
-                                label: line.slice(0, pipe).trim(),
-                                detail: line.slice(pipe + 1).trim(),
-                              };
+                          events: [
+                            ...activeSlide.events,
+                            {
+                              label: String(activeSlide.events.length + 1),
+                              detail: "",
                             },
-                          ),
+                          ],
                         })
                       }
-                      className={`${fieldClass} mt-1 leading-6`}
-                    />
+                    >
+                      <PlusIcon />
+                      Add event
+                    </Button>
                   </div>
                 ) : null}
 
                 {activeSlide.layout === "prompt" ? (
                   <>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-question-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Discussion question
                       </label>
-                      <textarea
-                        id="slide-question-input"
-                        rows={3}
+                      <SlideRichText
+                        label="Discussion question"
                         value={activeSlide.question}
-                    onChange={(event) =>
-                      updateSlide({
-                            ...activeSlide,
-                            question: event.target.value,
-                      })
-                    }
-                    className={`${fieldClass} mt-1 leading-6`}
-                  />
-                </div>
+                        disabled={readOnly}
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, question: next })
+                        }
+                      />
+                    </div>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-hint-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Hint (optional)
                       </label>
-                      <input
-                        id="slide-hint-input"
-                        type="text"
+                      <SlideRichText
+                        label="Hint"
                         value={activeSlide.hint ?? ""}
-                        onChange={(event) =>
+                        disabled={readOnly}
+                        onChange={(next) =>
                           updateSlide({
                             ...activeSlide,
-                            hint: event.target.value || null,
+                            hint: next || null,
                           })
                         }
-                        className={`${fieldClass} mt-1`}
                       />
                     </div>
                   </>
@@ -916,26 +933,19 @@ export const LessonSlidesPanel = ({
                 {activeSlide.layout === "do_now" ? (
                   <>
                     <div className="sm:col-span-2">
-                      <label
-                        htmlFor="slide-donow-input"
-                        className="block text-xs font-medium text-[var(--text-secondary)]"
-                      >
+                      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
                         Warm-up prompt
                       </label>
-                      <textarea
-                        id="slide-donow-input"
-                        rows={3}
+                      <SlideRichText
+                        label="Warm-up prompt"
                         value={activeSlide.prompt}
-                        onChange={(event) =>
-                          updateSlide({
-                            ...activeSlide,
-                            prompt: event.target.value,
-                          })
+                        disabled={readOnly}
+                        onChange={(next) =>
+                          updateSlide({ ...activeSlide, prompt: next })
                         }
-                        className={`${fieldClass} mt-1 leading-6`}
                       />
                     </div>
-                <div>
+                    <div>
                       <label
                         htmlFor="slide-timesec-input"
                         className="block text-xs font-medium text-[var(--text-secondary)]"
@@ -948,6 +958,7 @@ export const LessonSlidesPanel = ({
                         min={0}
                         max={600}
                         value={activeSlide.timeSec ?? ""}
+                        disabled={readOnly}
                         onChange={(event) => {
                           const value = event.target.value;
                           updateSlide({
@@ -955,7 +966,10 @@ export const LessonSlidesPanel = ({
                             timeSec:
                               value.trim() === ""
                                 ? null
-                                : Math.max(0, Math.min(600, Number(value) || 0)),
+                                : Math.max(
+                                    0,
+                                    Math.min(600, Number(value) || 0),
+                                  ),
                           });
                         }}
                         className={`${fieldClass} mt-1`}
@@ -965,11 +979,8 @@ export const LessonSlidesPanel = ({
                 ) : null}
 
                 <div className="sm:col-span-2">
-                  <div className="flex items-center gap-2">
-                    <label
-                      htmlFor="slide-notes-input"
-                      className="text-xs font-medium text-[var(--text-secondary)]"
-                    >
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <label className="text-xs font-medium text-[var(--text-secondary)]">
                       Speaker notes
                     </label>
                     <HelpMark
@@ -980,15 +991,12 @@ export const LessonSlidesPanel = ({
                       Shown to you while presenting. Students do not see them.
                     </HelpMark>
                   </div>
-                  <textarea
+                  <SlideRichText
                     id="slide-notes-input"
-                    aria-describedby={notesHintId}
-                    rows={4}
+                    label="Speaker notes"
                     value={activeSlide.speakerNotes}
-                    onChange={(event) =>
-                      patchActive({ speakerNotes: event.target.value })
-                    }
-                    className={`${fieldClass} mt-1 leading-6`}
+                    disabled={readOnly}
+                    onChange={(next) => patchActive({ speakerNotes: next })}
                   />
                 </div>
               </div>

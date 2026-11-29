@@ -92,6 +92,13 @@
       "when": 1796000000000,
       "tag": "0012_lesson_job_instruction",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796100000000,
+      "tag": "0013_studio_finishing_desk",
+      "breakpoints": true
     }
   ]
 }

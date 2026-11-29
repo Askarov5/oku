@@ -108,14 +108,35 @@ const normalizeColumn = (
   };
 };
 
+/** Teacher-authored slide ids from blank/upload before `source` existed. */
+export const isLegacyTeacherSlideId = (id: string): boolean =>
+  id.startsWith("slide-up-") || /^slide-\d/.test(id);
+
+export const resolveSlideSource = (
+  raw: Record<string, unknown>,
+  id: string,
+): "generated" | "teacher" => {
+  if (raw.source === "teacher" || raw.source === "generated") {
+    return raw.source;
+  }
+  return isLegacyTeacherSlideId(id) ? "teacher" : "generated";
+};
+
 const baseFields = (
   raw: Record<string, unknown>,
-): Pick<TeachingSlide, "id" | "lessonNumber" | "pageRef" | "speakerNotes"> => ({
-  id: asString(raw.id, `slide-${Date.now()}`),
-  lessonNumber: asNumber(raw.lessonNumber, 1),
-  pageRef: asNullableString(raw.pageRef),
-  speakerNotes: asString(raw.speakerNotes),
-});
+): Pick<
+  TeachingSlide,
+  "id" | "lessonNumber" | "pageRef" | "speakerNotes" | "source"
+> => {
+  const id = asString(raw.id, `slide-${Date.now()}`);
+  return {
+    id,
+    lessonNumber: asNumber(raw.lessonNumber, 1),
+    pageRef: asNullableString(raw.pageRef),
+    speakerNotes: asString(raw.speakerNotes),
+    source: resolveSlideSource(raw, id),
+  };
+};
 
 const resolveFigureUrl = (
   raw: Record<string, unknown>,
@@ -589,6 +610,7 @@ export const createBlankSlide = (
     lessonNumber: 1,
     pageRef: null as string | null,
     speakerNotes: "",
+    source: "teacher" as const,
   };
   switch (layout) {
     case "title":

@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
-import { InlineMathText } from "@/components/slides/slide-math";
+import { SlideMarkdown } from "@/components/slides/slide-markdown";
+import { slideItemsToMarkdown } from "@/lib/slides/item-markdown";
 import type { ObjectivesSlide } from "@/lib/slides";
 
 export const ObjectivesLayout = ({
@@ -12,19 +13,10 @@ export const ObjectivesLayout = ({
       Objectives
     </p>
     <h2 className="max-w-[1500px] text-[64px] font-bold leading-[1.1] tracking-[-0.02em] text-[var(--text-primary)]">
-      <InlineMathText text={slide.title} />
+      <SlideMarkdown text={slide.title} compact />
     </h2>
-    <ul className="mt-14 max-w-[1300px] space-y-8">
-      {slide.items.map((item, index) => (
-        <li key={index} className="flex items-baseline gap-6">
-          <span className="w-12 shrink-0 font-[family-name:var(--font-mono)] text-[28px] font-semibold text-[var(--accent-ink)]">
-            {index + 1}.
-          </span>
-          <span className="text-[40px] leading-[1.35] text-[var(--text-primary)]">
-            <InlineMathText text={item} />
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="mt-14 max-w-[1300px] text-[40px] leading-[1.35] text-[var(--text-primary)] [&_ol]:my-0 [&_ol]:list-decimal [&_ol]:space-y-6 [&_ol]:pl-14 [&_p]:my-4 [&_p]:first:mt-0 [&_ul]:my-0 [&_ul]:list-disc [&_ul]:space-y-6 [&_ul]:pl-14">
+      <SlideMarkdown text={slideItemsToMarkdown(slide.items, "ordered")} />
+    </div>
   </div>
 );

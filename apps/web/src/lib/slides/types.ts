@@ -22,11 +22,15 @@ export interface TimelineEvent {
   detail: string;
 }
 
+export type SlideSource = "generated" | "teacher";
+
 interface SlideBase {
   id: string;
   lessonNumber: number;
   pageRef: string | null;
   speakerNotes: string;
+  /** Who last authored this slide. Teacher edits and custom slides are kept on regenerate. */
+  source?: SlideSource;
 }
 
 export interface TitleSlide extends SlideBase {

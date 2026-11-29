@@ -288,6 +288,11 @@ export const learningEventTypeEnum = pgEnum("learning_event_type", [
 
 export const quizPlacementEnum = pgEnum("quiz_placement", ["live", "homework"]);
 
+export const contentSourceEnum = pgEnum("content_source", [
+  "generated",
+  "teacher",
+]);
+
 export const quizItemKindEnum = pgEnum("quiz_item_kind", [
   "multiple_choice",
   "checkboxes",
@@ -307,6 +312,20 @@ export interface LessonDeliverablesJson {
   quizCount?: number;
   /** Homework practice items to generate (1–10). */
   homeworkCount?: number;
+}
+
+export type ContentSource = "generated" | "teacher";
+
+/** Scope for a materials regenerate job. */
+export interface LessonJobOptionsJson {
+  rebuildSlides?: boolean;
+  rebuildQuiz?: boolean;
+  rebuildHomework?: boolean;
+  slideCount?: number;
+  quizCount?: number;
+  homeworkCount?: number;
+  /** When true, teacher-sourced slides and questions are replaced too. */
+  replaceTeacherEdits?: boolean;
 }
 
 export interface LessonPlanBlockJson {
@@ -594,6 +613,11 @@ export const lessons = pgTable(
     conceptId: text("concept_id"),
     isSample: boolean("is_sample").notNull().default(false),
     access: lessonAccessEnum("access").notNull().default("draft"),
+    /**
+     * LiteLLM model id last used for plan or materials generation on this lesson.
+     * The generate dialog preselects this when the teacher reopens it.
+     */
+    generationModel: text("generation_model"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -640,6 +664,11 @@ export const lessonJobs = pgTable("lesson_jobs", {
    * plan/materials prompt so a regenerate can steer the next draft.
    */
   instruction: text("instruction"),
+  /**
+   * Scope for a materials regenerate: which sections to rebuild, counts,
+   * and whether teacher-edited items should be replaced.
+   */
+  options: jsonb("options").$type<LessonJobOptionsJson | null>(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -669,6 +698,7 @@ export const quizQuestions = pgTable("quiz_questions", {
   timeLimitSec: integer("time_limit_sec").notNull().default(20),
   points: integer("points").notNull().default(1000),
   conceptId: text("concept_id"),
+  source: contentSourceEnum("source").notNull().default("generated"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

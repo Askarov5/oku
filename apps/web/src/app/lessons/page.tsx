@@ -28,6 +28,7 @@ import {
   TrophyIcon,
 } from "@/components/lessons/lesson-icons";
 import { LessonStudioRail } from "@/components/lessons/lesson-studio-rail";
+import { LessonStudioPlanPanel } from "@/components/lessons/lesson-studio-plan-panel";
 import {
   SegmentedTabs,
   type SegmentedTabItem,
@@ -250,9 +251,17 @@ const LessonStudioContent = (): ReactElement => {
     useState<StudioSaveSection | null>(null);
   const [dirtyTick, setDirtyTick] = useState(0);
   const patchTimers = useRef<Map<string, number>>(new Map());
+  /** Pending plan-review fields merged across rapid edits before the debounce fires. */
+  const pendingPlanPatches = useRef<
+    Map<string, Partial<LessonWorkspace>>
+  >(new Map());
+  const sectionAutosaveTimers = useRef<Map<string, number>>(new Map());
   const studioDirty = useRef<Map<string, StudioSectionDirty>>(new Map());
   const lessonsRef = useRef<LessonWorkspace[]>([]);
   const savedFlashTimer = useRef<number | null>(null);
+  const flushPendingSectionSavesRef = useRef<
+    (lessonId: string) => Promise<void>
+  >(async () => undefined);
 
   const markSectionDirty = (
     lessonId: string,
@@ -592,13 +601,22 @@ const LessonStudioContent = (): ReactElement => {
     setStudioNotice(null);
     void (async () => {
       try {
+        await flushPendingSectionSavesRef.current(activeWorkspace.id);
+        const deliverables = choice.materialsOptions
+          ? {
+              ...activeWorkspace.deliverables,
+              slideCount: choice.materialsOptions.slideCount,
+              quizCount: choice.materialsOptions.quizCount,
+              homeworkCount: choice.materialsOptions.homeworkCount,
+            }
+          : activeWorkspace.deliverables;
         // Persist plan edits before enqueueing materials.
         await fetch(`/api/lessons/${activeWorkspace.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             planBlocks: activeWorkspace.planBlocks,
-            deliverables: activeWorkspace.deliverables,
+            deliverables,
           }),
         });
         const res = await fetch(`/api/lessons/${activeWorkspace.id}/materials`, {
@@ -607,6 +625,9 @@ const LessonStudioContent = (): ReactElement => {
           body: JSON.stringify({
             model: choice.model,
             ...(choice.instruction ? { instruction: choice.instruction } : {}),
+            ...(choice.materialsOptions
+              ? { materialsOptions: choice.materialsOptions }
+              : {}),
           }),
         });
         const data = (await res.json()) as {
@@ -742,22 +763,26 @@ const LessonStudioContent = (): ReactElement => {
     patch: Partial<LessonWorkspace>,
   ): void => {
     patchWorkspace(lessonId, patch);
+    const merged = {
+      ...(pendingPlanPatches.current.get(lessonId) ?? {}),
+      ...patch,
+    };
+    pendingPlanPatches.current.set(lessonId, merged);
     const existing = patchTimers.current.get(lessonId);
     if (existing) window.clearTimeout(existing);
     const handle = window.setTimeout(() => {
       patchTimers.current.delete(lessonId);
+      const body = pendingPlanPatches.current.get(lessonId) ?? {};
+      pendingPlanPatches.current.delete(lessonId);
       void fetch(`/api/lessons/${lessonId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: patch.title,
-          planBlocks: patch.planBlocks,
-          slides: patch.slides,
-          homework: patch.homework,
-          deliverables: patch.deliverables,
-          questions: patch.questions,
-          creativeAngle: patch.creativeAngle,
-          audience: patch.audience,
+          title: body.title,
+          planBlocks: body.planBlocks,
+          deliverables: body.deliverables,
+          creativeAngle: body.creativeAngle,
+          audience: body.audience,
         }),
       }).then(async (res) => {
         if (!res.ok) {
@@ -772,12 +797,59 @@ const LessonStudioContent = (): ReactElement => {
     patchTimers.current.set(lessonId, handle);
   };
 
+  const sectionAutosaveKey = (
+    lessonId: string,
+    section: StudioSaveSection,
+  ): string => `${lessonId}:${section}`;
+
+  const scheduleSectionAutosave = (
+    lessonId: string,
+    section: StudioSaveSection,
+  ): void => {
+    const key = sectionAutosaveKey(lessonId, section);
+    const existing = sectionAutosaveTimers.current.get(key);
+    if (existing) window.clearTimeout(existing);
+    const handle = window.setTimeout(() => {
+      sectionAutosaveTimers.current.delete(key);
+      void saveWorkspaceSection(lessonId, section);
+    }, 500);
+    sectionAutosaveTimers.current.set(key, handle);
+  };
+
+  const flushPendingSectionSaves = async (
+    lessonId: string,
+  ): Promise<void> => {
+    const sections: StudioSaveSection[] = ["slides", "questions", "homework"];
+    for (const section of sections) {
+      const key = sectionAutosaveKey(lessonId, section);
+      const timer = sectionAutosaveTimers.current.get(key);
+      if (timer) {
+        window.clearTimeout(timer);
+        sectionAutosaveTimers.current.delete(key);
+      }
+    }
+    const dirty = studioDirty.current.get(lessonId) ?? CLEAN_SECTIONS;
+    for (const section of sections) {
+      if (dirty[section]) {
+        await saveWorkspaceSection(lessonId, section);
+      }
+    }
+  };
+  flushPendingSectionSavesRef.current = flushPendingSectionSaves;
+
   const saveWorkspaceSection = async (
     lessonId: string,
     section: StudioSaveSection,
   ): Promise<void> => {
     const lesson = lessonsRef.current.find((item) => item.id === lessonId);
     if (!lesson || lesson.isSample) return;
+
+    const key = sectionAutosaveKey(lessonId, section);
+    const pending = sectionAutosaveTimers.current.get(key);
+    if (pending) {
+      window.clearTimeout(pending);
+      sectionAutosaveTimers.current.delete(key);
+    }
 
     const fingerprint = sectionFingerprint(lesson, section);
     const body =
@@ -832,6 +904,54 @@ const LessonStudioContent = (): ReactElement => {
     } finally {
       setSavingSection(null);
     }
+  };
+
+  const patchStudioSlides = (
+    lessonId: string,
+    slides: LessonWorkspace["slides"],
+  ): void => {
+    patchWorkspace(lessonId, { slides });
+    scheduleSectionAutosave(lessonId, "slides");
+  };
+
+  const markChangedQuizItems = <T extends { id: string; source?: string }>(
+    previous: T[],
+    next: T[],
+  ): T[] => {
+    const prevById = new Map(previous.map((item) => [item.id, item]));
+    return next.map((item) => {
+      if (item.source === "teacher") return item;
+      const prior = prevById.get(item.id);
+      if (!prior) return { ...item, source: "teacher" as const };
+      if (JSON.stringify(prior) !== JSON.stringify(item)) {
+        return { ...item, source: "teacher" as const };
+      }
+      return item;
+    });
+  };
+
+  const patchStudioQuestions = (
+    lessonId: string,
+    questions: LessonWorkspace["questions"],
+  ): void => {
+    const previous =
+      lessonsRef.current.find((item) => item.id === lessonId)?.questions ?? [];
+    patchWorkspace(lessonId, {
+      questions: markChangedQuizItems(previous, questions),
+    });
+    scheduleSectionAutosave(lessonId, "questions");
+  };
+
+  const patchStudioHomework = (
+    lessonId: string,
+    homework: LessonWorkspace["homework"],
+  ): void => {
+    const previous =
+      lessonsRef.current.find((item) => item.id === lessonId)?.homework ?? [];
+    patchWorkspace(lessonId, {
+      homework: markChangedQuizItems(previous, homework),
+    });
+    scheduleSectionAutosave(lessonId, "homework");
   };
 
   const updatePlanBlock = (
@@ -1175,10 +1295,14 @@ const LessonStudioContent = (): ReactElement => {
         skipUrlLesson.current = false;
         setFreshLesson(false);
         setWorkflowOverride(null);
-        setActiveLessonId(id);
-        setStudioTab("book");
-        setSlideIndex(0);
+        const previousId = activeLessonId;
         void (async () => {
+          if (previousId && previousId !== id) {
+            await flushPendingSectionSavesRef.current(previousId);
+          }
+          setActiveLessonId(id);
+          setStudioTab("book");
+          setSlideIndex(0);
           const res = await fetch(`/api/lessons/${id}`);
           if (!res.ok) return;
           const data = (await res.json()) as { lesson?: LessonWorkspace };
@@ -1387,9 +1511,19 @@ const LessonStudioContent = (): ReactElement => {
           <header className="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 lg:flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-balance break-words text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
-                  {activeWorkspace.title}
-                </h2>
+                {activeWorkspace.isSample ? (
+                  <h2 className="text-balance break-words text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+                    {activeWorkspace.title}
+                  </h2>
+                ) : (
+                  <input
+                    type="text"
+                    aria-label="Lesson title"
+                    value={activeWorkspace.title}
+                    onChange={(event) => updateLessonTitle(event.target.value)}
+                    className="min-w-0 flex-1 border-0 bg-transparent text-balance text-2xl font-bold tracking-[-0.02em] text-[var(--text-primary)] outline-none ring-0 focus:ring-0 sm:text-3xl"
+                  />
+                )}
                 {activeWorkspace.isSample ? (
                   <span className="rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-0.5 font-[family-name:var(--font-mono)] text-xs text-[var(--text-secondary)]">
                     Sample lesson
@@ -1520,7 +1654,7 @@ const LessonStudioContent = (): ReactElement => {
                 selectedIndex={slideIndex}
                 onSelectedIndexChange={setSlideIndex}
                 onChangeSlides={(slides) =>
-                  patchWorkspace(activeWorkspace.id, { slides })
+                  patchStudioSlides(activeWorkspace.id, slides)
                 }
                 onAccessChange={(access) =>
                   patchWorkspace(activeWorkspace.id, { access })
@@ -1533,29 +1667,12 @@ const LessonStudioContent = (): ReactElement => {
             ) : null}
 
             {studioTab === "plan" ? (
-              <ol className="divide-y divide-[var(--border-hairline)] rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                {activeWorkspace.planBlocks.map((block, idx) => (
-                  <li key={block.id} className="p-5">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="text-base font-semibold">
-                        {idx + 1}. {block.title}
-                      </h3>
-                      <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
-                        {block.minutes} min
-                      </span>
-                    </div>
-                    <p className="mt-2 max-w-[65ch] text-sm leading-6">
-                      {block.explanation}
-                    </p>
-                    <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        Classroom cue:{" "}
-                      </span>
-                      {block.teacherNote}
-                    </p>
-                  </li>
-                ))}
-              </ol>
+              <LessonStudioPlanPanel
+                workspace={activeWorkspace}
+                readOnly={activeWorkspace.isSample}
+                onUpdatePlanBlock={updatePlanBlock}
+                onReplacePlanBlocks={replacePlanBlocks}
+              />
             ) : null}
 
             {studioTab === "kahoot" && activeWorkspace.questions.length > 0 ? (
@@ -1568,7 +1685,7 @@ const LessonStudioContent = (): ReactElement => {
                 saving={savingSection === "questions"}
                 justSaved={savedFlashSection === "questions"}
                 onChangeQuestions={(questions) =>
-                  patchWorkspace(activeWorkspace.id, { questions })
+                  patchStudioQuestions(activeWorkspace.id, questions)
                 }
                 onSave={() =>
                   void saveWorkspaceSection(activeWorkspace.id, "questions")
@@ -1587,7 +1704,7 @@ const LessonStudioContent = (): ReactElement => {
                 saving={savingSection === "homework"}
                 justSaved={savedFlashSection === "homework"}
                 onChangeHomework={(homework) =>
-                  patchWorkspace(activeWorkspace.id, { homework })
+                  patchStudioHomework(activeWorkspace.id, homework)
                 }
                 onSave={() =>
                   void saveWorkspaceSection(activeWorkspace.id, "homework")
@@ -1620,6 +1737,8 @@ const LessonStudioContent = (): ReactElement => {
         <LessonGenerateDialog
           mode={generateDialog}
           busy={generatingPlan || generatingMaterials}
+          initialModel={activeWorkspace?.generationModel ?? null}
+          workspace={activeWorkspace}
           onClose={() => {
             if (!generatingPlan && !generatingMaterials) {
               setGenerateDialog(null);

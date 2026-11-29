@@ -282,6 +282,8 @@ export interface LessonWorkspace {
   homeworkLeaderboard?: QuizLeaderboardEntry[];
   leaderboard: QuizLeaderboardEntry[];
   updatedAt: string;
+  /** LiteLLM model last used for plan or materials on this lesson. */
+  generationModel?: string | null;
   jobStatus?: string | null;
   jobError?: string | null;
   dbStage?: string;
