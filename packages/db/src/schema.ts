@@ -1,5 +1,8 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  foreignKey,
   integer,
   jsonb,
   pgEnum,
@@ -64,13 +67,22 @@ export const categories = pgTable("categories", {
   name: text("name").notNull(),
 });
 
-export const subcategories = pgTable("subcategories", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  categoryId: text("category_id")
-    .notNull()
-    .references(() => categories.id),
-  name: text("name").notNull(),
-});
+export const subcategories = pgTable(
+  "subcategories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => categories.id),
+    name: text("name").notNull(),
+  },
+  (table) => ({
+    idCategoryUnique: uniqueIndex("subcategories_id_category_idx").on(
+      table.id,
+      table.categoryId,
+    ),
+  }),
+);
 
 export const countries = pgTable("countries", {
   code: text("code").primaryKey(),
@@ -706,22 +718,38 @@ export const lessons = pgTable(
   }),
 );
 
-export const teachingMaterials = pgTable("teaching_materials", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  name: text("name").notNull(),
-  description: text("description").notNull(),
-  kind: teachingMaterialKindEnum("kind").notNull(),
-  language: text("language").notNull(),
-  grade: integer("grade"),
-  topics: text("topics").array().notNull().default([]),
-  status: teachingMaterialStatusEnum("status").notNull().default("draft"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const teachingMaterials = pgTable(
+  "teaching_materials",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    kind: teachingMaterialKindEnum("kind").notNull(),
+    language: text("language").notNull(),
+    grade: integer("grade"),
+    topics: text("topics").array().notNull().default([]),
+    status: teachingMaterialStatusEnum("status").notNull().default("draft"),
+    categoryId: text("category_id").references(() => categories.id),
+    subcategoryId: uuid("subcategory_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    catalogPair: check(
+      "teaching_materials_catalog_pair_check",
+      sql`${table.subcategoryId} IS NULL OR ${table.categoryId} IS NOT NULL`,
+    ),
+    catalogFk: foreignKey({
+      name: "teaching_materials_catalog_fk",
+      columns: [table.subcategoryId, table.categoryId],
+      foreignColumns: [subcategories.id, subcategories.categoryId],
+    }),
+  }),
+);
 
 export const teachingMaterialVersions = pgTable(
   "teaching_material_versions",

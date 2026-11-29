@@ -2,6 +2,7 @@ import { teachingMaterials } from "@oku/db";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { listCategories } from "@/lib/catalog-db";
 import { getDb } from "@/lib/db";
 import { isMetadataError, parseMaterialMetadata } from "@/lib/materials/metadata";
 import {
@@ -24,10 +25,18 @@ export const PATCH = async (
   request: Request,
   context: RouteContext,
 ): Promise<NextResponse> => {
-  const denied = await requireAdmin(request);
+  const authPromise = requireAdmin(request);
+  const paramsPromise = context.params;
+  const formPromise = request.formData();
+  const categoriesPromise = listCategories();
+  const denied = await authPromise;
   if (denied) return denied;
 
-  const { id } = await context.params;
+  const [{ id }, form, categories] = await Promise.all([
+    paramsPromise,
+    formPromise,
+    categoriesPromise,
+  ]);
   const db = getDb();
   const [existing] = await db
     .select({ id: teachingMaterials.id })
@@ -38,15 +47,19 @@ export const PATCH = async (
     return NextResponse.json({ error: "Material not found" }, { status: 404 });
   }
 
-  const form = await request.formData();
-  const metadata = parseMaterialMetadata({
-    name: form.get("name"),
-    description: form.get("description"),
-    kind: form.get("kind"),
-    language: form.get("language"),
-    grade: form.get("grade"),
-    topics: form.get("topics"),
-  });
+  const metadata = parseMaterialMetadata(
+    {
+      name: form.get("name"),
+      description: form.get("description"),
+      kind: form.get("kind"),
+      language: form.get("language"),
+      grade: form.get("grade"),
+      topics: form.get("topics"),
+      categoryId: form.get("categoryId"),
+      subcategoryId: form.get("subcategoryId"),
+    },
+    categories,
+  );
   if (isMetadataError(metadata)) {
     return NextResponse.json({ error: metadata.error }, { status: 400 });
   }

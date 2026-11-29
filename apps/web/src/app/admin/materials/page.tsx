@@ -2,6 +2,7 @@
 
 import { Button, PlusIcon, SegmentedTabs, SparklesIcon, UploadIcon, fieldClass } from "@oku/ui";
 import { AdminGate } from "@/components/admin-gate";
+import { CatalogFields } from "@/components/catalog-fields";
 import { MaterialField } from "@/components/materials/material-field";
 import { MaterialFrame } from "@/components/materials/material-frame";
 import { MaterialRowMenu } from "@/components/materials/material-row-menu";
@@ -12,9 +13,11 @@ import {
 } from "@/components/materials/widget-studio";
 import type { FormEvent, ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
+import type { Category } from "@/lib/catalog";
 import {
   MATERIAL_KIND_LABELS,
   TEACHING_MATERIAL_KINDS,
+  materialSubjectLine,
   type MaterialAdminRow,
   type MaterialPlayback,
   type TeachingMaterialKind,
@@ -31,6 +34,8 @@ interface MaterialDraft {
   grade: string;
   topics: string;
   status: TeachingMaterialStatus;
+  categoryId: string;
+  subcategoryId: string;
   file: File | null;
 }
 
@@ -54,6 +59,8 @@ const emptyDraft = (): MaterialDraft => ({
   grade: "",
   topics: "",
   status: "draft",
+  categoryId: "",
+  subcategoryId: "",
   file: null,
 });
 
@@ -90,11 +97,21 @@ const draftFromRow = (row: MaterialAdminRow): MaterialDraft => ({
   grade: row.grade === null ? "" : String(row.grade),
   topics: row.topics.join(", "),
   status: row.status,
+  categoryId: row.categoryId ?? "",
+  subcategoryId: row.subcategoryId ?? "",
   file: null,
 });
 
+const rowMeta = (row: MaterialAdminRow): string => {
+  const subject = materialSubjectLine(row.categoryName, row.subcategoryName);
+  const kind = `${MATERIAL_KIND_LABELS[row.kind]} · ${row.status}`;
+  const version = row.latestVersion ? ` · v${row.latestVersion}` : "";
+  return subject ? `${subject} · ${kind}${version}` : `${kind}${version}`;
+};
+
 const AdminMaterialsPage = (): ReactElement => {
   const [rows, setRows] = useState<MaterialAdminRow[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MaterialDraft>(emptyDraft);
   const [notice, setNotice] = useState<string | null>(null);
@@ -134,6 +151,8 @@ const AdminMaterialsPage = (): ReactElement => {
       grade: row.grade,
       topics: row.topics,
       status: row.status,
+      categoryId: row.categoryId ?? "",
+      subcategoryId: row.subcategoryId ?? "",
       entryUrl: row.entryUrl,
     });
     setGenerateOpened(true);
@@ -174,8 +193,12 @@ const AdminMaterialsPage = (): ReactElement => {
       setNotice("Sign in as an admin to manage materials.");
       return;
     }
-    const data = (await res.json()) as { materials: MaterialAdminRow[] };
+    const data = (await res.json()) as {
+      materials: MaterialAdminRow[];
+      categories?: Category[];
+    };
     setRows(data.materials);
+    setCategories(data.categories ?? []);
   };
 
   useEffect(() => {
@@ -202,6 +225,8 @@ const AdminMaterialsPage = (): ReactElement => {
     form.set("grade", draft.grade);
     form.set("topics", draft.topics);
     form.set("status", draft.status);
+    form.set("categoryId", draft.categoryId);
+    form.set("subcategoryId", draft.subcategoryId);
     if (draft.file) form.set("file", draft.file);
     const url = selectedId
       ? `/api/admin/materials/${selectedId}`
@@ -282,8 +307,7 @@ const AdminMaterialsPage = (): ReactElement => {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{row.name}</span>
                     <span className="block text-xs text-[var(--text-secondary)]">
-                      {MATERIAL_KIND_LABELS[row.kind]} · {row.status}
-                      {row.latestVersion ? ` · v${row.latestVersion}` : ""}
+                      {rowMeta(row)}
                     </span>
                   </span>
                 </button>
@@ -328,6 +352,7 @@ const AdminMaterialsPage = (): ReactElement => {
               <WidgetStudio
                 key={studioEpoch}
                 seed={seed}
+                categories={categories}
                 onSaved={onWidgetSaved}
               />
             </div>
@@ -385,6 +410,12 @@ const AdminMaterialsPage = (): ReactElement => {
                 </MaterialField>
               </div>
               <div className="grid gap-4 border-t border-[var(--border-hairline)] pt-5 sm:grid-cols-2">
+                <CatalogFields
+                  categories={categories}
+                  value={{ categoryId: draft.categoryId, subcategoryId: draft.subcategoryId }}
+                  emptyLabel="None"
+                  onChange={(next) => setDraft((current) => ({ ...current, ...next }))}
+                />
                 <MaterialField label="What it is">
                   <select
                     value={draft.kind}

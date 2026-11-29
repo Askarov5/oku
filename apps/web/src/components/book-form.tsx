@@ -27,6 +27,7 @@ import {
   useState,
 } from "react";
 import type { PdfPreviewResult } from "@/components/pdf-preview";
+import { CatalogFields } from "@/components/catalog-fields";
 import type { Category, LibraryBook } from "@/lib/catalog";
 import { SCHOOL_GRADES } from "@/lib/catalog";
 import {
@@ -229,9 +230,6 @@ export const BookForm = ({
     });
   };
 
-  const divisions =
-    categories.find((category) => category.id === categoryId)?.subcategories ??
-    [];
   const editing = mode === "edit";
   let submitLabel = hasSpecialRoles
     ? "Upload & extract special pages"
@@ -346,56 +344,18 @@ export const BookForm = ({
             placeholder="2024"
           />
         </LabeledField>
-        <LabeledField label="Category">
-          <select
-            className={FIELD}
-            value={categoryId}
-            onChange={(event) => {
-              setCategoryId(event.target.value);
-              setSubcategoryId("");
-              setNewSubcategory("");
-            }}
-            required
-          >
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </LabeledField>
-        <LabeledField
-          label="Subcategory"
-          hint="The division inside that shelf. Add one if it is not listed."
-        >
-          <select
-            className={FIELD}
-            value={subcategoryId}
-            onChange={(event) => setSubcategoryId(event.target.value)}
-            required
-          >
-            <option value="">Choose a division</option>
-            {divisions.map((division) => (
-              <option key={division.id} value={division.id}>
-                {division.name}
-              </option>
-            ))}
-            <option value="new">Add a division…</option>
-          </select>
-        </LabeledField>
-        {subcategoryId === "new" ? (
-          <LabeledField
-            className="sm:col-span-2 lg:col-span-1"
-            label="New division"
-          >
-            <input
-              className={FIELD}
-              value={newSubcategory}
-              onChange={(event) => setNewSubcategory(event.target.value)}
-              required
-            />
-          </LabeledField>
-        ) : null}
+        <CatalogFields
+          categories={categories}
+          value={{ categoryId, subcategoryId }}
+          onChange={(next) => {
+            setCategoryId(next.categoryId);
+            setSubcategoryId(next.subcategoryId);
+          }}
+          required
+          allowNewSubcategory
+          newSubcategory={newSubcategory}
+          onNewSubcategory={setNewSubcategory}
+        />
         <div className="flex items-center justify-between gap-2 text-sm sm:col-span-2 lg:col-span-1">
           <label className="flex items-center gap-2">
             <input

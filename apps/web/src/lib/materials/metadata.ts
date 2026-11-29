@@ -1,3 +1,4 @@
+import type { Category } from "@/lib/catalog";
 import {
   MATERIAL_DESCRIPTION_MAX,
   MATERIAL_NAME_MAX,
@@ -8,6 +9,33 @@ import type { MaterialMetadataInput } from "./store";
 
 const LANGUAGES = new Set(["ky", "ru", "en"]);
 
+export interface MaterialCatalogChoice {
+  categoryId: string | null;
+  subcategoryId: string | null;
+}
+
+export const parseMaterialCatalog = (
+  source: {
+    categoryId?: unknown;
+    subcategoryId?: unknown;
+  },
+  categories: Category[],
+): MaterialCatalogChoice | { error: string } => {
+  const categoryId = typeof source.categoryId === "string" ? source.categoryId.trim() : "";
+  const subcategoryId =
+    typeof source.subcategoryId === "string" ? source.subcategoryId.trim() : "";
+  if (!categoryId && !subcategoryId) {
+    return { categoryId: null, subcategoryId: null };
+  }
+  if (!categoryId) return { error: "Choose a category for that subcategory" };
+  const category = categories.find((item) => item.id === categoryId);
+  if (!category) return { error: "Category is not in the catalog" };
+  if (!subcategoryId) return { categoryId, subcategoryId: null };
+  const subcategory = category.subcategories.find((item) => item.id === subcategoryId);
+  if (!subcategory) return { error: "Subcategory is not in that category" };
+  return { categoryId, subcategoryId };
+};
+
 export const parseMaterialMetadata = (
   source: {
     name?: unknown;
@@ -16,7 +44,10 @@ export const parseMaterialMetadata = (
     language?: unknown;
     grade?: unknown;
     topics?: unknown;
+    categoryId?: unknown;
+    subcategoryId?: unknown;
   },
+  categories: Category[],
 ): MaterialMetadataInput | { error: string } => {
   const name = typeof source.name === "string" ? source.name.trim() : "";
   const description =
@@ -51,6 +82,8 @@ export const parseMaterialMetadata = (
     : typeof source.topics === "string"
       ? source.topics.split(",")
       : [];
+  const catalog = parseMaterialCatalog(source, categories);
+  if ("error" in catalog) return catalog;
   return {
     name,
     description,
@@ -58,6 +91,8 @@ export const parseMaterialMetadata = (
     language,
     grade,
     topics: topicsRaw,
+    categoryId: catalog.categoryId,
+    subcategoryId: catalog.subcategoryId,
   };
 };
 

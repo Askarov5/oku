@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { listCategories } from "@/lib/catalog-db";
 import { isMetadataError, parseMaterialMetadata } from "@/lib/materials/metadata";
 import {
   discardMaterialPreview,
@@ -45,12 +46,17 @@ export const POST = async (
   context: RouteContext,
 ): Promise<NextResponse> => {
   const authPromise = requireAdmin(request);
+  const paramsPromise = context.params;
   const bodyPromise = request.json() as Promise<Record<string, unknown>>;
+  const categoriesPromise = listCategories();
   const denied = await authPromise;
   if (denied) return denied;
-  const { id } = await context.params;
-  const body = await bodyPromise;
-  const metadata = parseMaterialMetadata(body);
+  const [{ id }, body, categories] = await Promise.all([
+    paramsPromise,
+    bodyPromise,
+    categoriesPromise,
+  ]);
+  const metadata = parseMaterialMetadata(body, categories);
   if (isMetadataError(metadata)) {
     return NextResponse.json({ error: metadata.error }, { status: 400 });
   }

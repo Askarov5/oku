@@ -205,6 +205,8 @@ describe("WidgetStudio", () => {
           grade: 9,
           topics: ["speed"],
           status: "published",
+          categoryId: "physics",
+          subcategoryId: "mechanics",
           entryUrl: "/api/media/materials/mat-1/v9/index.html",
         }}
       />,
@@ -258,7 +260,14 @@ describe("WidgetStudio", () => {
   });
 
   it("publishes a finished widget", async () => {
-    const posts: Array<{ url: string; body: { status?: string } }> = [];
+    const posts: Array<{ url: string; body: { status?: string; categoryId?: string; subcategoryId?: string } }> = [];
+    const catalog = [
+      {
+        id: "physics",
+        name: "Physics",
+        subcategories: [{ id: "mechanics", name: "Mechanics" }],
+      },
+    ];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -268,7 +277,14 @@ describe("WidgetStudio", () => {
           return jsonResponse({ id: "job-1", mode: "generate" }, 201);
         }
         if (init?.method === "POST") {
-          posts.push({ url, body: JSON.parse(String(init.body)) as { status?: string } });
+          posts.push({
+            url,
+            body: JSON.parse(String(init.body)) as {
+              status?: string;
+              categoryId?: string;
+              subcategoryId?: string;
+            },
+          });
           return jsonResponse({
             id: "mat-new",
             materials: [
@@ -293,17 +309,21 @@ describe("WidgetStudio", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<WidgetStudio onSaved={() => undefined} />);
+    render(<WidgetStudio categories={catalog} onSaved={() => undefined} />);
     await user.type(screen.getByRole("textbox", { name: "Prompt" }), "Show kinetic energy.");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Generate widget" })).toBeEnabled();
     });
     await user.click(screen.getByRole("button", { name: "Generate widget" }));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Category" }), "physics");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Subcategory" }), "mechanics");
     await user.click(await screen.findByRole("button", { name: "Publish" }));
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Widget published.");
     });
     expect(posts[0]?.url).toBe("/api/admin/materials/jobs/job-1");
     expect(posts[0]?.body.status).toBe("published");
+    expect(posts[0]?.body.categoryId).toBe("physics");
+    expect(posts[0]?.body.subcategoryId).toBe("mechanics");
   });
 });

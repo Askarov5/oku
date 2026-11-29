@@ -1,4 +1,6 @@
 import {
+  categories,
+  subcategories,
   teachingMaterialVersions,
   teachingMaterials,
   type TeachingMaterialKind,
@@ -82,6 +84,19 @@ const latestByMaterial = (versions: VersionRow[]): Map<string, VersionRow> => {
   return map;
 };
 
+const materialShelf = () => {
+  const db = getDb();
+  return db
+    .select({
+      material: teachingMaterials,
+      categoryName: categories.name,
+      subcategoryName: subcategories.name,
+    })
+    .from(teachingMaterials)
+    .leftJoin(categories, eq(teachingMaterials.categoryId, categories.id))
+    .leftJoin(subcategories, eq(teachingMaterials.subcategoryId, subcategories.id));
+};
+
 export const searchPublishedMaterials = async (
   query: MaterialSearchQuery,
 ): Promise<MaterialSearchHit[]> => {
@@ -95,9 +110,7 @@ export const searchPublishedMaterials = async (
     filters.push(eq(teachingMaterials.grade, query.grade));
   }
 
-  const rows = await db
-    .select()
-    .from(teachingMaterials)
+  const rows = await materialShelf()
     .where(and(...filters))
     .orderBy(desc(teachingMaterials.updatedAt));
 
@@ -113,7 +126,7 @@ export const searchPublishedMaterials = async (
     .where(
       inArray(
         teachingMaterialVersions.materialId,
-        rows.map((row) => row.id),
+        rows.map((row) => row.material.id),
       ),
     );
   const latest = latestByMaterial(versions);
@@ -121,37 +134,39 @@ export const searchPublishedMaterials = async (
   const topic = (query.topic ?? "").trim().toLowerCase();
 
   return rows.flatMap((row) => {
-    const version = latest.get(row.id);
+    const material = row.material;
+    const version = latest.get(material.id);
     if (!version) return [];
-    const topics = row.topics ?? [];
+    const topics = material.topics ?? [];
     if (topic && !topics.some((item) => item.toLowerCase() === topic)) return [];
     if (needle) {
-      const haystack = `${row.name} ${row.description} ${topics.join(" ")}`.toLowerCase();
+      const haystack = `${material.name} ${material.description} ${topics.join(" ")} ${row.categoryName ?? ""} ${row.subcategoryName ?? ""}`.toLowerCase();
       if (!haystack.includes(needle)) return [];
     }
     return [
       {
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        kind: row.kind,
-        language: row.language,
-        grade: row.grade,
+        id: material.id,
+        name: material.name,
+        description: material.description,
+        kind: material.kind,
+        language: material.language,
+        grade: material.grade,
         topics,
         posterUrl: objectPublicUrl(version.posterKey),
         latestVersion: version.version,
+        categoryId: material.categoryId,
+        subcategoryId: material.subcategoryId,
+        categoryName: row.categoryName,
+        subcategoryName: row.subcategoryName,
       },
     ];
   });
 };
 
 export const listAdminMaterials = async (): Promise<MaterialAdminRow[]> => {
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(teachingMaterials)
-    .orderBy(desc(teachingMaterials.updatedAt));
+  const rows = await materialShelf().orderBy(desc(teachingMaterials.updatedAt));
   if (rows.length === 0) return [];
+  const db = getDb();
   const versions = await db
     .select({
       materialId: teachingMaterialVersions.materialId,
@@ -163,27 +178,32 @@ export const listAdminMaterials = async (): Promise<MaterialAdminRow[]> => {
     .where(
       inArray(
         teachingMaterialVersions.materialId,
-        rows.map((row) => row.id),
+        rows.map((row) => row.material.id),
       ),
     );
   const latest = latestByMaterial(versions);
   return rows.map((row) => {
-    const version = latest.get(row.id);
+    const material = row.material;
+    const version = latest.get(material.id);
     return {
-      id: row.id,
-      name: row.name,
-      description: row.description,
-      kind: row.kind,
-      language: row.language,
-      grade: row.grade,
-      topics: row.topics ?? [],
-      status: row.status,
+      id: material.id,
+      name: material.name,
+      description: material.description,
+      kind: material.kind,
+      language: material.language,
+      grade: material.grade,
+      topics: material.topics ?? [],
+      status: material.status,
       latestVersion: version?.version ?? null,
       posterUrl: version ? objectPublicUrl(version.posterKey) : null,
       entryUrl: version
         ? objectPublicUrl(materialEntryKey(version.storagePrefix))
         : null,
-      updatedAt: row.updatedAt.toISOString(),
+      updatedAt: material.updatedAt.toISOString(),
+      categoryId: material.categoryId,
+      subcategoryId: material.subcategoryId,
+      categoryName: row.categoryName,
+      subcategoryName: row.subcategoryName,
     };
   });
 };
@@ -195,6 +215,8 @@ export interface MaterialMetadataInput {
   language: string;
   grade: number | null;
   topics: string[];
+  categoryId: string | null;
+  subcategoryId: string | null;
 }
 
 const cleanTopics = (topics: string[]): string[] => {
@@ -223,6 +245,8 @@ export const createMaterial = async (
       language: input.language,
       grade: input.grade,
       topics: cleanTopics(input.topics),
+      categoryId: input.categoryId,
+      subcategoryId: input.subcategoryId,
       status: "draft",
     })
     .returning({ id: teachingMaterials.id });
@@ -283,6 +307,8 @@ export const updateMaterialMetadata = async (
       language: input.language,
       grade: input.grade,
       topics: cleanTopics(input.topics),
+      categoryId: input.categoryId,
+      subcategoryId: input.subcategoryId,
       updatedAt: new Date(),
     })
     .where(eq(teachingMaterials.id, materialId));

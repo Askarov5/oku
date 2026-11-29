@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { listCategories } from "@/lib/catalog-db";
 import type { TeachingMaterialStatus } from "@/lib/materials";
 import { isMetadataError, parseMaterialMetadata } from "@/lib/materials/metadata";
 import { createMaterial, listAdminMaterials, setMaterialStatus } from "@/lib/materials/store";
@@ -7,26 +8,39 @@ import { createMaterial, listAdminMaterials, setMaterialStatus } from "@/lib/mat
 const isStatus = (value: string): value is TeachingMaterialStatus =>
   value === "draft" || value === "published" || value === "archived";
 
+const readMetadata = (form: FormData, categories: Awaited<ReturnType<typeof listCategories>>) =>
+  parseMaterialMetadata(
+    {
+      name: form.get("name"),
+      description: form.get("description"),
+      kind: form.get("kind"),
+      language: form.get("language"),
+      grade: form.get("grade"),
+      topics: form.get("topics"),
+      categoryId: form.get("categoryId"),
+      subcategoryId: form.get("subcategoryId"),
+    },
+    categories,
+  );
+
 export const GET = async (request: Request): Promise<NextResponse> => {
-  const denied = await requireAdmin(request);
+  const authPromise = requireAdmin(request);
+  const materialsPromise = listAdminMaterials();
+  const categoriesPromise = listCategories();
+  const denied = await authPromise;
   if (denied) return denied;
-  const materials = await listAdminMaterials();
-  return NextResponse.json({ materials });
+  const [materials, categories] = await Promise.all([materialsPromise, categoriesPromise]);
+  return NextResponse.json({ materials, categories });
 };
 
 export const POST = async (request: Request): Promise<NextResponse> => {
-  const denied = await requireAdmin(request);
+  const authPromise = requireAdmin(request);
+  const formPromise = request.formData();
+  const categoriesPromise = listCategories();
+  const denied = await authPromise;
   if (denied) return denied;
-
-  const form = await request.formData();
-  const metadata = parseMaterialMetadata({
-    name: form.get("name"),
-    description: form.get("description"),
-    kind: form.get("kind"),
-    language: form.get("language"),
-    grade: form.get("grade"),
-    topics: form.get("topics"),
-  });
+  const [form, categories] = await Promise.all([formPromise, categoriesPromise]);
+  const metadata = readMetadata(form, categories);
   if (isMetadataError(metadata)) {
     return NextResponse.json({ error: metadata.error }, { status: 400 });
   }

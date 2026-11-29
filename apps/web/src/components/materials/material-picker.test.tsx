@@ -17,6 +17,10 @@ const hit = {
   topics: ["kinetic energy"],
   posterUrl: "/poster.png",
   latestVersion: 1,
+  categoryId: "physics",
+  subcategoryId: "mechanics",
+  categoryName: "Physics",
+  subcategoryName: "Mechanics",
 };
 
 const jsonResponse = (body: unknown, ok = true): Response =>
@@ -53,6 +57,7 @@ describe("MaterialPicker", () => {
 
     const row = await screen.findByRole("button", { name: /Free kick/ });
     expect(row).toHaveTextContent("Simulation");
+    expect(row).toHaveTextContent("Physics · Mechanics");
     expect(screen.getByText("1 material")).toBeInTheDocument();
   });
 

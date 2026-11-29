@@ -243,6 +243,13 @@ describe("AdminMaterialsPage", () => {
   });
 
   it("creates a draft from the upload form and selects the new row", async () => {
+    const catalog = [
+      {
+        id: "physics",
+        name: "Physics",
+        subcategories: [{ id: "mechanics", name: "Mechanics" }],
+      },
+    ];
     const created = {
       ...row,
       id: "mat-new",
@@ -252,17 +259,23 @@ describe("AdminMaterialsPage", () => {
       latestVersion: 1,
       posterUrl: "/api/media/materials/mat-new/v1/poster.png",
       entryUrl: "/api/media/materials/mat-new/v1/index.html",
+      categoryId: "physics",
+      subcategoryId: "mechanics",
+      categoryName: "Physics",
+      subcategoryName: "Mechanics",
     };
     const calls: RecordedCall[] = [];
     stubMaterials(calls, async (call) => {
       if (call.method === "POST") return jsonResponse({ id: created.id, materials: [created, row] }, 201);
-      return jsonResponse({ materials: [row] });
+      return jsonResponse({ materials: [row], categories: catalog });
     });
     const user = userEvent.setup();
     render(<AdminMaterialsPage />);
     await screen.findByRole("heading", { name: "Teaching materials" });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Pendulum");
     await user.type(screen.getByRole("textbox", { name: "Description" }), "A swinging mass.");
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Category" }), "physics");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Subcategory" }), "mechanics");
     await user.upload(
       screen.getByLabelText("Bundle zip"),
       new File(["bundle"], "pendulum.zip", { type: "application/zip" }),
@@ -282,6 +295,8 @@ describe("AdminMaterialsPage", () => {
     expect(post?.form?.get("description")).toBe("A swinging mass.");
     expect(post?.form?.get("kind")).toBe("simulation");
     expect(post?.form?.get("status")).toBe("draft");
+    expect(post?.form?.get("categoryId")).toBe("physics");
+    expect(post?.form?.get("subcategoryId")).toBe("mechanics");
     const file = post?.form?.get("file");
     expect(file).toBeInstanceOf(File);
     expect(file instanceof File ? file.name : "").toBe("pendulum.zip");

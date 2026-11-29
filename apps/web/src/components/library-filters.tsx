@@ -3,6 +3,7 @@
 import { Button, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useId } from "react";
+import { CatalogFields } from "@/components/catalog-fields";
 import type { Category, LibraryShelfQuery, ShelfLanguage, ShelfStatus } from "@/lib/catalog";
 import { bookStatusLabel, shelfQueryActive } from "@/lib/catalog";
 
@@ -59,8 +60,6 @@ export const LibraryFilters = ({
   const searchId = useId();
   const languageId = useId();
   const statusId = useId();
-  const categoryId = useId();
-  const subcategoryId = useId();
   const gradeId = useId();
   const active = shelfQueryActive(query);
   const category = categories.find((item) => item.id === query.categoryId) ?? null;
@@ -126,46 +125,12 @@ export const LibraryFilters = ({
             ))}
           </select>
         </FilterField>
-        <FilterField id={categoryId} label="Category">
-          <select
-            id={categoryId}
-            className={controlClass}
-            value={query.categoryId}
-            onChange={(event) =>
-              onChange({
-                ...query,
-                categoryId: event.target.value,
-                subcategoryId: "",
-              })
-            }
-          >
-            <option value="">All</option>
-            {categories.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </FilterField>
-        {divisions.length > 0 ? (
-          <FilterField id={subcategoryId} label="Subcategory">
-            <select
-              id={subcategoryId}
-              className={controlClass}
-              value={query.subcategoryId}
-              onChange={(event) =>
-                onChange({ ...query, subcategoryId: event.target.value })
-              }
-            >
-              <option value="">All</option>
-              {divisions.map((division) => (
-                <option key={division.id} value={division.id}>
-                  {division.name}
-                </option>
-              ))}
-            </select>
-          </FilterField>
-        ) : null}
+        <CatalogFields
+          categories={categories}
+          value={{ categoryId: query.categoryId, subcategoryId: query.subcategoryId }}
+          emptyLabel="All"
+          onChange={(next) => onChange({ ...query, ...next })}
+        />
         {grades.length > 0 ? (
           <FilterField id={gradeId} label="Grade">
             <select

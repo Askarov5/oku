@@ -14,6 +14,7 @@ export {
   MATERIAL_KIND_LABELS,
   MATERIAL_NAME_MAX,
   TEACHING_MATERIAL_KINDS,
+  materialSubjectLine,
 } from "./types";
 export { snapshotMaterialCards, interactiveSlideId } from "./catalog";
 export { contentTypeForKey, mediaHeadersForKey } from "./media";

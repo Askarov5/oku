@@ -4,6 +4,7 @@ import { Button, Notice, fieldClass } from "@oku/ui";
 import type { FormEvent, ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ModelSelect } from "@/components/model-select";
+import { CatalogFields } from "@/components/catalog-fields";
 import { MaterialField } from "@/components/materials/material-field";
 import { MaterialFrame } from "@/components/materials/material-frame";
 import {
@@ -11,6 +12,7 @@ import {
   type ExtractionModelResponse,
   type ModelOption,
 } from "@/lib/extraction-model";
+import type { Category } from "@/lib/catalog";
 import {
   MATERIAL_KIND_LABELS,
   type MaterialAdminRow,
@@ -45,11 +47,14 @@ export interface WidgetStudioSeed {
   grade: number | null;
   topics: string[];
   status: TeachingMaterialStatus;
+  categoryId: string;
+  subcategoryId: string;
   entryUrl: string;
 }
 
 export interface WidgetStudioProps {
   onSaved: (saved: WidgetSaved) => void;
+  categories?: Category[];
   seed?: WidgetStudioSeed | null;
 }
 
@@ -76,6 +81,8 @@ interface WidgetFacts {
   language: string;
   grade: string;
   topics: string;
+  categoryId: string;
+  subcategoryId: string;
 }
 
 interface StudioMessage {
@@ -122,7 +129,7 @@ const previewPlayback = (
   latestVersion: 1,
 });
 
-const factsFromJob = (data: JobPayload): WidgetFacts => ({
+const factsFromJob = (data: JobPayload, current: WidgetFacts | null): WidgetFacts => ({
   name: data.name ?? "",
   description: data.description ?? "",
   kind: data.kind && isWidgetTemplate(data.kind) ? data.kind : "simulation",
@@ -130,11 +137,14 @@ const factsFromJob = (data: JobPayload): WidgetFacts => ({
   language: data.language === "ky" || data.language === "ru" ? data.language : "en",
   grade: typeof data.grade === "number" ? String(data.grade) : "",
   topics: (data.topics ?? []).join(", "),
+  categoryId: current?.categoryId ?? "",
+  subcategoryId: current?.subcategoryId ?? "",
 });
 
 /** Prompt and model first. After a result: preview, metadata, and a revision thread. */
 export const WidgetStudio = ({
   onSaved,
+  categories = [],
   seed = null,
 }: WidgetStudioProps): ReactElement => {
   const [options, setOptions] = useState<ModelOption[]>([]);
@@ -219,14 +229,14 @@ export const WidgetStudio = ({
           if (deliveredRef.current !== pollId) {
             const pending = pendingRef.current;
             deliveredRef.current = pollId;
-            const next = factsFromJob(data);
+            const next = factsFromJob(data, null);
             const userId = String(messageId.current++);
             const assistantId = String(messageId.current++);
             const verb = pending?.mode === "edit" ? "Updated" : "Drafted";
             setPreviewUrl(data.previewUrl);
             setMarkup(data.markup);
             setScript(data.script);
-            setFacts(next);
+            setFacts((current) => factsFromJob(data, current));
             setMessages((current) => [
               ...current,
               { id: userId, role: "user", text: pending?.text ?? "" },
@@ -273,6 +283,8 @@ export const WidgetStudio = ({
       language: seed.language === "ky" || seed.language === "ru" ? seed.language : "en",
       grade: seed.grade === null ? "" : String(seed.grade),
       topics: seed.topics.join(", "),
+      categoryId: seed.categoryId,
+      subcategoryId: seed.subcategoryId,
     });
     setMessages([
       { id: assistantId, role: "assistant", text: `Opened ${seed.name}.` },
@@ -369,6 +381,8 @@ export const WidgetStudio = ({
         language: facts.language,
         grade: facts.grade,
         topics: facts.topics,
+        categoryId: facts.categoryId,
+        subcategoryId: facts.subcategoryId,
         style: facts.style,
         status,
         materialId: savedDraftId ?? "",
@@ -506,6 +520,12 @@ export const WidgetStudio = ({
                   placeholder="force, speed"
                 />
               </MaterialField>
+              <CatalogFields
+                categories={categories}
+                value={{ categoryId: facts.categoryId, subcategoryId: facts.subcategoryId }}
+                emptyLabel="None"
+                onChange={(next) => patchFacts(next)}
+              />
             </div>
             {!jobReady && phase === "idle" ? (
               <p className="text-sm text-[var(--text-secondary)]">

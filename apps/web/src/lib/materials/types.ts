@@ -34,6 +34,10 @@ export interface MaterialSearchHit {
   topics: string[];
   posterUrl: string;
   latestVersion: number;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  categoryName: string | null;
+  subcategoryName: string | null;
 }
 
 /** Resolved bytes for a slide, including archived versions a lesson already cites. */
@@ -62,6 +66,10 @@ export interface MaterialAdminRow {
   posterUrl: string | null;
   entryUrl: string | null;
   updatedAt: string;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  categoryName: string | null;
+  subcategoryName: string | null;
 }
 
 export const TEACHING_MATERIAL_KINDS: readonly TeachingMaterialKind[] = [
@@ -84,3 +92,12 @@ export const MATERIAL_CARD_LIMIT = 12;
 export const MATERIAL_DESCRIPTION_CARD_MAX = 280;
 export const MATERIAL_NAME_MAX = 80;
 export const MATERIAL_DESCRIPTION_MAX = 500;
+
+export const materialSubjectLine = (
+  categoryName: string | null | undefined,
+  subcategoryName: string | null | undefined,
+): string | null => {
+  if (!categoryName) return null;
+  if (!subcategoryName) return categoryName;
+  return `${categoryName} · ${subcategoryName}`;
+};

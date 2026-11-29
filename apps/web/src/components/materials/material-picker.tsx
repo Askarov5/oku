@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import {
   MATERIAL_KIND_LABELS,
+  materialSubjectLine,
   TEACHING_MATERIAL_KINDS,
   type MaterialRef,
   type MaterialSearchHit,
@@ -129,6 +130,7 @@ export const MaterialPicker = ({
         <ul className="grid max-h-[min(28rem,calc(100dvh-16rem))] gap-2 overflow-y-auto">
           {hits.map((hit) => {
             const chosen = selected.some((item) => item.materialId === hit.id);
+            const subject = materialSubjectLine(hit.categoryName, hit.subcategoryName);
             return (
               <li key={hit.id}>
                 <button
@@ -154,6 +156,11 @@ export const MaterialPicker = ({
                     <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">
                       {MATERIAL_KIND_LABELS[hit.kind]}
                     </span>
+                    {subject ? (
+                      <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">
+                        {subject}
+                      </span>
+                    ) : null}
                     <span className="mt-1 line-clamp-2 block text-sm leading-snug text-[var(--text-secondary)]">
                       {hit.description}
                     </span>
