@@ -19,6 +19,7 @@ export {
   CloseIcon,
   CopyIcon,
   DocumentIcon,
+  DotsIcon,
   ExternalLinkIcon,
   FullscreenIcon,
   MenuIcon,

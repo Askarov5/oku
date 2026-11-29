@@ -276,6 +276,13 @@ export const lessonJobStatusEnum = pgEnum("lesson_job_status", [
   "failed",
 ]);
 
+export const materialJobStatusEnum = pgEnum("material_job_status", [
+  "queued",
+  "running",
+  "done",
+  "failed",
+]);
+
 export const lessonAssetKindEnum = pgEnum("lesson_asset_kind", [
   "image",
   "pdf",
@@ -738,6 +745,39 @@ export const teachingMaterialVersions = pgTable(
     ).on(table.materialId, table.version),
   }),
 );
+
+export interface MaterialJobResultJson {
+  name: string;
+  description: string;
+  topics: string[];
+  markup: string;
+  script: string;
+  /** Present once the model chooses the template. Older rows omit it. */
+  kind?: string;
+  style?: string;
+  language?: string;
+  grade?: number | null;
+}
+
+export const materialJobs = pgTable("material_jobs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  status: materialJobStatusEnum("status").notNull().default("queued"),
+  model: text("model"),
+  prompt: text("prompt").notNull(),
+  style: text("style").notNull(),
+  language: text("language").notNull(),
+  error: text("error"),
+  result: jsonb("result").$type<MaterialJobResultJson | null>(),
+  previewPrefix: text("preview_prefix"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
 
 export const lessonAssets = pgTable("lesson_assets", {
   id: uuid("id").defaultRandom().primaryKey(),

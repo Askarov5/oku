@@ -106,6 +106,13 @@
       "when": 1796200000000,
       "tag": "0014_teaching_materials",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796300000000,
+      "tag": "0015_material_jobs",
+      "breakpoints": true
     }
   ]
 }

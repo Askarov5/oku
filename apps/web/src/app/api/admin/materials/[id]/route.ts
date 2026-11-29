@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { isMetadataError, parseMaterialMetadata } from "@/lib/materials/metadata";
 import {
   addMaterialVersion,
+  deleteMaterial,
   listAdminMaterials,
   setMaterialStatus,
   updateMaterialMetadata,
@@ -70,6 +71,22 @@ export const PATCH = async (
     }
   }
 
+  const materials = await listAdminMaterials();
+  return NextResponse.json({ materials });
+};
+
+export const DELETE = async (
+  request: Request,
+  context: RouteContext,
+): Promise<NextResponse> => {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
+  const { id } = await context.params;
+  const removed = await deleteMaterial(id);
+  if (!removed) {
+    return NextResponse.json({ error: "Material not found" }, { status: 404 });
+  }
   const materials = await listAdminMaterials();
   return NextResponse.json({ materials });
 };

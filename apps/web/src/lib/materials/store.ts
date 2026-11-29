@@ -6,7 +6,7 @@ import {
 } from "@oku/db";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { uploadObject } from "@/lib/storage";
+import { deletePrefix, uploadObject } from "@/lib/storage";
 import { snapshotMaterialCards, type SnapshotCandidate } from "./catalog";
 import type {
   GroundingMaterialCard,
@@ -180,6 +180,9 @@ export const listAdminMaterials = async (): Promise<MaterialAdminRow[]> => {
       status: row.status,
       latestVersion: version?.version ?? null,
       posterUrl: version ? objectPublicUrl(version.posterKey) : null,
+      entryUrl: version
+        ? objectPublicUrl(materialEntryKey(version.storagePrefix))
+        : null,
       updatedAt: row.updatedAt.toISOString(),
     };
   });
@@ -431,4 +434,38 @@ export const resolveMaterialPlaybacks = async (
     });
   }
   return playbacks;
+};
+
+export const deleteMaterial = async (materialId: string): Promise<boolean> => {
+  const db = getDb();
+  const [row] = await db
+    .delete(teachingMaterials)
+    .where(eq(teachingMaterials.id, materialId))
+    .returning({ id: teachingMaterials.id });
+  if (!row) return false;
+  await deletePrefix(`materials/${materialId}`).catch(() => undefined);
+  return true;
+};
+
+export const getMaterialBundle = async (
+  materialId: string,
+): Promise<{ status: TeachingMaterialStatus; storagePrefix: string | null } | null> => {
+  const db = getDb();
+  const materialPromise = db
+    .select({ status: teachingMaterials.status })
+    .from(teachingMaterials)
+    .where(eq(teachingMaterials.id, materialId))
+    .limit(1);
+  const versionPromise = db
+    .select({ storagePrefix: teachingMaterialVersions.storagePrefix })
+    .from(teachingMaterialVersions)
+    .where(eq(teachingMaterialVersions.materialId, materialId))
+    .orderBy(desc(teachingMaterialVersions.version))
+    .limit(1);
+  const [[row], [version]] = await Promise.all([materialPromise, versionPromise]);
+  if (!row) return null;
+  return {
+    status: row.status,
+    storagePrefix: version?.storagePrefix ?? null,
+  };
 };

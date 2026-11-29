@@ -1,16 +1,27 @@
 "use client";
 
-import { Button, fieldClass } from "@oku/ui";
+import { Button, PlusIcon, SegmentedTabs, SparklesIcon, UploadIcon, fieldClass } from "@oku/ui";
 import { AdminGate } from "@/components/admin-gate";
+import { MaterialField } from "@/components/materials/material-field";
+import { MaterialFrame } from "@/components/materials/material-frame";
+import { MaterialRowMenu } from "@/components/materials/material-row-menu";
+import {
+  WidgetStudio,
+  type WidgetSaved,
+  type WidgetStudioSeed,
+} from "@/components/materials/widget-studio";
 import type { FormEvent, ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   MATERIAL_KIND_LABELS,
   TEACHING_MATERIAL_KINDS,
   type MaterialAdminRow,
+  type MaterialPlayback,
   type TeachingMaterialKind,
   type TeachingMaterialStatus,
 } from "@/lib/materials";
+import { isWidgetTemplate } from "@/lib/materials/widget-options";
+import type { InteractiveSlide } from "@/lib/slides";
 
 interface MaterialDraft {
   name: string;
@@ -23,6 +34,18 @@ interface MaterialDraft {
   file: File | null;
 }
 
+type MaterialPanel = "upload" | "generate";
+
+const isMaterialPanel = (id: string): id is MaterialPanel =>
+  id === "upload" || id === "generate";
+
+const plateClass =
+  "grid gap-5 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5";
+
+// Tailwind's `grid` wins over the hidden attribute, so an idle panel must not
+// carry a display utility. The attribute keeps it out of the accessibility tree.
+const panelClass = (active: boolean): string => (active ? "grid gap-4" : "hidden");
+
 const emptyDraft = (): MaterialDraft => ({
   name: "",
   description: "",
@@ -32,6 +55,31 @@ const emptyDraft = (): MaterialDraft => ({
   topics: "",
   status: "draft",
   file: null,
+});
+
+const editSlide = (row: MaterialAdminRow): InteractiveSlide => ({
+  id: row.id,
+  lessonNumber: 1,
+  pageRef: null,
+  speakerNotes: "",
+  layout: "interactive",
+  materialId: row.id,
+  version: row.latestVersion ?? 1,
+  placement: "full",
+  title: row.name,
+  caption: null,
+});
+
+const editPlayback = (row: MaterialAdminRow, entryUrl: string): MaterialPlayback => ({
+  materialId: row.id,
+  version: row.latestVersion ?? 1,
+  name: row.name,
+  description: row.description,
+  kind: row.kind,
+  status: row.status,
+  posterUrl: row.posterUrl ?? "",
+  entryUrl,
+  latestVersion: row.latestVersion ?? 1,
 });
 
 const draftFromRow = (row: MaterialAdminRow): MaterialDraft => ({
@@ -51,6 +99,74 @@ const AdminMaterialsPage = (): ReactElement => {
   const [draft, setDraft] = useState<MaterialDraft>(emptyDraft);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [panel, setPanel] = useState<MaterialPanel>("upload");
+  const [generateOpened, setGenerateOpened] = useState(false);
+  const [seed, setSeed] = useState<WidgetStudioSeed | null>(null);
+  const [studioEpoch, setStudioEpoch] = useState(0);
+  const seedToken = useRef(0);
+  const selected = rows.find((row) => row.id === selectedId) ?? null;
+
+  const openRow = (row: MaterialAdminRow): void => {
+    setPanel("upload");
+    setSelectedId(row.id);
+    setDraft(draftFromRow(row));
+  };
+
+  const startNew = (): void => {
+    setPanel("upload");
+    setSelectedId(null);
+    setDraft(emptyDraft());
+    setSeed(null);
+    setNotice(null);
+    setStudioEpoch((current) => current + 1);
+  };
+
+  const openWithAi = (row: MaterialAdminRow): void => {
+    if (!row.entryUrl || !isWidgetTemplate(row.kind)) return;
+    seedToken.current += 1;
+    setSeed({
+      token: seedToken.current,
+      materialId: row.id,
+      name: row.name,
+      description: row.description,
+      kind: row.kind,
+      language: row.language,
+      grade: row.grade,
+      topics: row.topics,
+      status: row.status,
+      entryUrl: row.entryUrl,
+    });
+    setGenerateOpened(true);
+    setPanel("generate");
+    setSelectedId(row.id);
+    setDraft(draftFromRow(row));
+  };
+
+  const removeRow = (row: MaterialAdminRow): void => {
+    setNotice(null);
+    void fetch(`/api/admin/materials/${row.id}`, { method: "DELETE" })
+      .then(async (res) => {
+        const data = (await res.json()) as {
+          error?: string;
+          materials?: MaterialAdminRow[];
+        };
+        if (!res.ok) {
+          setNotice(data.error ?? "Could not delete the material");
+          return;
+        }
+        setRows(data.materials ?? []);
+        if (selectedId === row.id) {
+          setSelectedId(null);
+          setDraft(emptyDraft());
+        }
+        if (seed?.materialId === row.id) {
+          setSeed(null);
+          setStudioEpoch((current) => current + 1);
+        }
+        setNotice(`Deleted ${row.name}.`);
+      })
+      .catch(() => setNotice("Network error while deleting"));
+  };
 
   const load = async (): Promise<void> => {
     const res = await fetch("/api/admin/materials");
@@ -65,6 +181,14 @@ const AdminMaterialsPage = (): ReactElement => {
   useEffect(() => {
     void load();
   }, []);
+
+  const onWidgetSaved = (saved: WidgetSaved): void => {
+    setRows(saved.materials);
+    setSelectedId(saved.id);
+    const created = saved.materials.find((row) => row.id === saved.id);
+    if (created) setDraft(draftFromRow(created));
+    setNotice(null);
+  };
 
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
@@ -109,34 +233,39 @@ const AdminMaterialsPage = (): ReactElement => {
 
   return (
     <AdminGate>
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid gap-8 xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
       <section aria-labelledby="materials-heading">
         <h1 id="materials-heading" className="text-2xl font-semibold">
           Teaching materials
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">
-          Upload an HTML bundle with index.html and a poster. Publish it when teachers should be able to pin it and generation should see it.
+          Upload a bundle, or generate a widget from a prompt. Publish it when teachers should be able to pin it.
         </p>
         {notice ? (
           <p className="mt-4 text-sm text-[var(--text-primary)]" role="status">
             {notice}
           </p>
         ) : null}
-        <ul className="mt-6 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+        <Button type="button" className="mt-6 w-full" onClick={startNew}>
+          <PlusIcon />
+          New
+        </Button>
+        <ul className="mt-3 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
           {rows.length === 0 ? (
             <li className="py-4 text-sm text-[var(--text-secondary)]">
               No materials yet.
             </li>
           ) : (
             rows.map((row) => (
-              <li key={row.id}>
+              <li
+                key={row.id}
+                className={`flex items-center pr-1 hover:bg-[var(--bg-hover)] ${selectedId === row.id ? "bg-[var(--bg-hover)]" : ""}`}
+              >
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedId(row.id);
-                    setDraft(draftFromRow(row));
-                  }}
-                  className="flex w-full items-center gap-3 py-3 text-left hover:bg-[var(--bg-hover)]"
+                  onClick={() => openRow(row)}
+                  aria-current={selectedId === row.id ? "true" : undefined}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
                 >
                   {row.posterUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -158,155 +287,206 @@ const AdminMaterialsPage = (): ReactElement => {
                     </span>
                   </span>
                 </button>
+                <MaterialRowMenu
+                  name={row.name}
+                  canEditWithAi={Boolean(row.entryUrl) && isWidgetTemplate(row.kind)}
+                  onEdit={() => openRow(row)}
+                  onEditWithAi={() => openWithAi(row)}
+                  onDelete={() => removeRow(row)}
+                />
               </li>
             ))
           )}
         </ul>
       </section>
 
-      <form
-        onSubmit={onSubmit}
-        className="grid h-fit gap-3 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">
-            {selectedId ? "Edit material" : "New material"}
-          </h2>
-          {selectedId ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSelectedId(null);
-                setDraft(emptyDraft());
-              }}
-            >
-              New
-            </Button>
+      <div className="grid gap-4">
+        <SegmentedTabs
+          ariaLabel="Material source"
+          className="w-full sm:w-fit"
+          itemClassName="min-w-0 flex-1 justify-center sm:min-w-36 sm:flex-none"
+          items={[
+            { id: "upload", label: "Upload", icon: <UploadIcon /> },
+            { id: "generate", label: "Generate", icon: <SparklesIcon /> },
+          ]}
+          value={panel}
+          onChange={(id) => {
+            if (!isMaterialPanel(id)) return;
+            if (id === "generate") setGenerateOpened(true);
+            setPanel(id);
+          }}
+          controls="materials-workspace"
+          idPrefix="materials-tab-"
+        />
+        <div
+          id="materials-workspace"
+          role="tabpanel"
+          aria-labelledby={`materials-tab-${panel}`}
+        >
+          {generateOpened ? (
+            <div hidden={panel !== "generate"} className={panelClass(panel === "generate")}>
+              <WidgetStudio
+                key={studioEpoch}
+                seed={seed}
+                onSaved={onWidgetSaved}
+              />
+            </div>
           ) : null}
+          <div hidden={panel !== "upload"} className={panelClass(panel === "upload")}>
+            {selected ? (
+              <div className="aspect-video overflow-hidden border border-[var(--border-hairline)] border-t-4 border-t-[var(--accent-primary)] bg-[var(--bg-surface)]">
+                {selected.entryUrl ? (
+                  <MaterialFrame
+                    live
+                    slide={editSlide(selected)}
+                    playback={editPlayback(selected, selected.entryUrl)}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--text-secondary)]">
+                    This material has no bundle to preview.
+                  </div>
+                )}
+              </div>
+            ) : null}
+            <form onSubmit={onSubmit} className={plateClass}>
+              <div className="grid gap-1">
+                <h2 className="text-lg font-semibold">
+                  {selectedId ? "Edit material" : "New material"}
+                </h2>
+                <p className="max-w-[65ch] text-sm text-[var(--text-secondary)]">
+                  {selectedId
+                    ? "Update the catalog teachers see. Add a zip only when you are replacing the bundle."
+                    : "Name the material and attach its zip. It stays a draft until you publish it."}
+                </p>
+              </div>
+              <div className="grid gap-4">
+                <MaterialField label="Name">
+                  <input
+                    required
+                    value={draft.name}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, name: event.target.value }))
+                    }
+                    className={`${fieldClass} font-normal`}
+                  />
+                </MaterialField>
+                <MaterialField label="Description">
+                  <textarea
+                    required
+                    value={draft.description}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        description: event.target.value,
+                      }))
+                    }
+                    className={`${fieldClass} min-h-24 font-normal`}
+                  />
+                </MaterialField>
+              </div>
+              <div className="grid gap-4 border-t border-[var(--border-hairline)] pt-5 sm:grid-cols-2">
+                <MaterialField label="What it is">
+                  <select
+                    value={draft.kind}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        kind: event.target.value as TeachingMaterialKind,
+                      }))
+                    }
+                    className={`${fieldClass} font-normal`}
+                  >
+                    {TEACHING_MATERIAL_KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {MATERIAL_KIND_LABELS[kind]}
+                      </option>
+                    ))}
+                  </select>
+                </MaterialField>
+                <MaterialField label="Status">
+                  <select
+                    value={draft.status}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        status: event.target.value as TeachingMaterialStatus,
+                      }))
+                    }
+                    className={`${fieldClass} font-normal`}
+                  >
+                    <option value="draft">Draft</option>
+                    <option value="published">Published</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </MaterialField>
+                <MaterialField label="Language">
+                  <select
+                    value={draft.language}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        language: event.target.value,
+                      }))
+                    }
+                    className={`${fieldClass} font-normal`}
+                  >
+                    <option value="en">English</option>
+                    <option value="ru">Russian</option>
+                    <option value="ky">Kyrgyz</option>
+                  </select>
+                </MaterialField>
+                <MaterialField label="Grade">
+                  <input
+                    inputMode="numeric"
+                    value={draft.grade}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, grade: event.target.value }))
+                    }
+                    className={`${fieldClass} font-normal`}
+                    placeholder="Optional"
+                  />
+                </MaterialField>
+                <MaterialField label="Topics" className="sm:col-span-2">
+                  <input
+                    value={draft.topics}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, topics: event.target.value }))
+                    }
+                    className={`${fieldClass} font-normal`}
+                    placeholder="force, speed"
+                  />
+                </MaterialField>
+              </div>
+              <div className="grid gap-1.5 border-t border-[var(--border-hairline)] pt-5">
+                <MaterialField label="Bundle zip">
+                  <input
+                    key={studioEpoch}
+                    type="file"
+                    accept=".zip,application/zip"
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        file: event.target.files?.[0] ?? null,
+                      }))
+                    }
+                    className={`${fieldClass} font-normal file:mr-3 file:border-0 file:bg-transparent file:text-sm file:font-semibold file:text-[var(--text-primary)]`}
+                  />
+                </MaterialField>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  {selectedId
+                    ? "Leave this empty to keep the current bundle. A replacement zip needs index.html and a poster at the root."
+                    : "Zip with index.html and a poster (poster.png or poster.webp) at the root."}
+                </p>
+              </div>
+              <div className="flex justify-end border-t border-[var(--border-hairline)] pt-4">
+                <Button type="submit" disabled={saving} className="w-full sm:w-auto">
+                  {saving ? "Saving…" : selectedId ? "Save material" : "Create draft"}
+                </Button>
+              </div>
+            </form>
+          </div>
         </div>
-        <label className="grid gap-1 text-sm">
-          Name
-          <input
-            required
-            value={draft.name}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, name: event.target.value }))
-            }
-            className={fieldClass}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          Description
-          <textarea
-            required
-            value={draft.description}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                description: event.target.value,
-              }))
-            }
-            className={`${fieldClass} min-h-24`}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          What it is
-          <select
-            value={draft.kind}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                kind: event.target.value as TeachingMaterialKind,
-              }))
-            }
-            className={fieldClass}
-          >
-            {TEACHING_MATERIAL_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {MATERIAL_KIND_LABELS[kind]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="grid gap-1 text-sm">
-            Language
-            <select
-              value={draft.language}
-              onChange={(event) =>
-                setDraft((current) => ({
-                  ...current,
-                  language: event.target.value,
-                }))
-              }
-              className={fieldClass}
-            >
-              <option value="en">English</option>
-              <option value="ru">Russian</option>
-              <option value="ky">Kyrgyz</option>
-            </select>
-          </label>
-          <label className="grid gap-1 text-sm">
-            Grade
-            <input
-              inputMode="numeric"
-              value={draft.grade}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, grade: event.target.value }))
-              }
-              className={fieldClass}
-              placeholder="Optional"
-            />
-          </label>
-        </div>
-        <label className="grid gap-1 text-sm">
-          Topics
-          <input
-            value={draft.topics}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, topics: event.target.value }))
-            }
-            className={fieldClass}
-            placeholder="force, speed"
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          Status
-          <select
-            value={draft.status}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                status: event.target.value as TeachingMaterialStatus,
-              }))
-            }
-            className={fieldClass}
-          >
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-            <option value="archived">Archived</option>
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm">
-          Bundle zip
-          <input
-            type="file"
-            accept=".zip,application/zip"
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                file: event.target.files?.[0] ?? null,
-              }))
-            }
-            className="text-sm"
-          />
-        </label>
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : selectedId ? "Save material" : "Create draft"}
-        </Button>
-      </form>
+      </div>
     </div>
     </AdminGate>
   );

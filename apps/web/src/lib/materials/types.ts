@@ -60,6 +60,7 @@ export interface MaterialAdminRow {
   status: TeachingMaterialStatus;
   latestVersion: number | null;
   posterUrl: string | null;
+  entryUrl: string | null;
   updatedAt: string;
 }
 
