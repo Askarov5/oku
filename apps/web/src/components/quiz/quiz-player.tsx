@@ -319,6 +319,7 @@ export const QuizPlayer = ({
               <span className="text-sm font-medium">How did you get this?</span>
               <textarea
                 required
+                data-testid="quiz-explanation"
                 rows={3}
                 value={draft?.reasoning ?? ""}
                 className="w-full rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
@@ -366,6 +367,7 @@ export const QuizPlayer = ({
           ) : null}
           <Button
             className="mt-4"
+            data-testid="quiz-next"
             onClick={() => advance(responses)}
           >
             {index + 1 < questions.length ? "Next" : "Finish"}

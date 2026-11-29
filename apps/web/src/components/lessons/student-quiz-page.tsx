@@ -280,7 +280,7 @@ export const StudentQuizPage = ({
     }
     if (!lesson || questions.length === 0) {
       return (
-        <section className={SURFACE_CLASS}>
+        <section className={SURFACE_CLASS} data-testid="quiz-missing">
           <h1 className="text-2xl font-bold tracking-[-0.02em]">
             {copy.emptyTitle}
           </h1>
@@ -308,7 +308,7 @@ export const StudentQuizPage = ({
     }
     if (finalEntry && !playing) {
       return (
-        <section className="space-y-6">
+        <section className="space-y-6" data-testid="quiz-complete">
           <div className={SURFACE_CLASS}>
             <div className="flex items-center gap-2">
               {isLive ? <TrophyIcon className="size-5" /> : null}
@@ -382,7 +382,11 @@ export const StudentQuizPage = ({
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
           {copy.intro(questions.length)}
         </p>
-        <Button className="mt-5" onClick={() => setPlaying(true)}>
+        <Button
+          className="mt-5"
+          data-testid="quiz-start"
+          onClick={() => setPlaying(true)}
+        >
           <PlayIcon /> {copy.startLabel}
         </Button>
         {copy.introFooter}
