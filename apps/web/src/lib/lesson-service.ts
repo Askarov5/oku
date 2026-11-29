@@ -14,6 +14,7 @@ import {
   type LessonJobOptionsJson,
   type LessonPlanBlockJson,
   type LessonSlideJson,
+  type MaterialRefJson,
   type QuizAnswerKeyJson,
   type QuizAttempt,
   type QuizPlacement,
@@ -23,6 +24,12 @@ import {
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { getDb } from "./db";
+import type { MaterialPlayback } from "./materials/types";
+import {
+  buildMaterialSnapshot,
+  parseMaterialPins,
+  resolveMaterialPlaybacks,
+} from "./materials/store";
 import type {
   LessonAccess as LessonVisibility,
   LessonPlanBlock,
@@ -147,12 +154,25 @@ export const latestAttemptsLeaderboard = (
     .sort((left, right) => right.scorePoints - left.scorePoints);
 };
 
+const collectMaterialRefs = (lesson: Lesson): MaterialRefJson[] => {
+  const refs: MaterialRefJson[] = [...(lesson.materialPins ?? [])];
+  for (const slide of lesson.slides ?? []) {
+    if (slide.layout !== "interactive") continue;
+    if (refs.some((item) => item.materialId === slide.materialId && item.version === slide.version)) {
+      continue;
+    }
+    refs.push({ materialId: slide.materialId, version: slide.version });
+  }
+  return refs;
+};
+
 export interface LessonBundle {
   lesson: Lesson;
   assets: LessonAsset[];
   questions: QuizQuestion[];
   attempts: QuizAttempt[];
   latestJob: LessonJob | null;
+  materialPlaybacks: MaterialPlayback[];
 }
 
 export const loadLessonBundle = async (
@@ -189,12 +209,15 @@ export const loadLessonBundle = async (
       .limit(1),
   ]);
 
+  const materialPlaybacks = await resolveMaterialPlaybacks(collectMaterialRefs(lesson));
+
   return {
     lesson,
     assets,
     questions,
     attempts,
     latestJob: jobs[0] ?? null,
+    materialPlaybacks,
   };
 };
 
@@ -292,6 +315,8 @@ export const bundleToWorkspace = (
     attachments: assets.map(assetToAttachment),
     planBlocks: lesson.planBlocks as LessonPlanBlock[],
     slides,
+    materialPins: lesson.materialPins ?? [],
+    materials: bundle.materialPlaybacks,
     figures: groundingFigures,
     questions: liveQuestions,
     homework: homeworkQuestions,
@@ -489,6 +514,34 @@ export const buildGrounding = (input: {
   noteAttachments: input.noteAttachments,
 });
 
+/** Rebuild the allowlist from current pins and the published bank. */
+export const writeMaterialSnapshot = async (lessonId: string): Promise<void> => {
+  const db = getDb();
+  const [lesson] = await db
+    .select()
+    .from(lessons)
+    .where(eq(lessons.id, lessonId))
+    .limit(1);
+  if (!lesson?.grounding) return;
+  const cards = await buildMaterialSnapshot({
+    pins: lesson.materialPins ?? [],
+    language: lesson.language,
+    grade: lesson.grounding.grade,
+    queryText: [
+      lesson.unitTitle,
+      ...(lesson.grounding.keyTerms ?? []),
+      lesson.creativeAngle,
+    ].join(" "),
+  });
+  await db
+    .update(lessons)
+    .set({
+      grounding: { ...lesson.grounding, materials: cards },
+      updatedAt: new Date(),
+    })
+    .where(eq(lessons.id, lessonId));
+};
+
 export const scoreAttempt = (input: {
   questions: QuizItem[];
   answers: QuizResponse[];
@@ -571,6 +624,7 @@ export type PatchLessonBody = {
   title?: string;
   planBlocks?: LessonPlanBlockJson[];
   slides?: LessonSlideJson[];
+  materialPins?: MaterialRefJson[];
   homework?: QuizItem[];
   deliverables?: LessonDeliverablesJson;
   questions?: QuizItem[];
@@ -632,6 +686,7 @@ export const applyLessonPatch = async (
     title?: string;
     planBlocks?: LessonPlanBlockJson[];
     slides?: LessonSlideJson[];
+    materialPins?: MaterialRefJson[];
     deliverables?: LessonDeliverablesJson;
     creativeAngle?: string;
     audience?: string;
@@ -645,6 +700,9 @@ export const applyLessonPatch = async (
     patch.slides = body.slides
       .map((item) => normalizeSlide(item, { clampCopy: false }))
       .filter((item): item is TeachingSlide => item !== null) as LessonSlideJson[];
+  }
+  if (body.materialPins !== undefined) {
+    patch.materialPins = parseMaterialPins(body.materialPins);
   }
   if (body.deliverables !== undefined) patch.deliverables = body.deliverables;
   if (body.creativeAngle !== undefined) patch.creativeAngle = body.creativeAngle;

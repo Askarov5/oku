@@ -135,6 +135,7 @@ const PublicLessonPage = (): ReactElement => {
             shareCode={lesson.shareCode}
             access={lesson.access}
             figures={lesson.figures}
+            materials={lesson.materials}
             hasQuiz={false}
             readOnly
             selectedIndex={slideIndex}

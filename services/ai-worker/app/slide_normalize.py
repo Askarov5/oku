@@ -175,12 +175,68 @@ def _resolve_figure(
     return image_url, _as_nullable(raw.get("caption")) or "Figure"
 
 
+def _material_index(cards: list[dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
+    indexed: dict[str, dict[str, Any]] = {}
+    for card in cards or []:
+        alias = _as_str(card.get("id"))
+        if alias:
+            indexed[alias] = card
+    return indexed
+
+
+def _resolve_interactive(
+    raw: dict[str, Any],
+    base: dict[str, Any],
+    materials: dict[str, dict[str, Any]] | None,
+    clamp_copy: bool,
+) -> dict[str, Any] | None:
+    alias = _as_str(raw.get("materialId"))
+    catalog = materials or {}
+    card = catalog.get(alias)
+    if not card:
+        # A second normalize pass already replaced mat-N with the catalog id.
+        raw_version = raw.get("version")
+        for candidate in catalog.values():
+            if _as_str(candidate.get("materialId")) != alias:
+                continue
+            if candidate.get("version") != raw_version:
+                continue
+            card = candidate
+            break
+    if not card:
+        return None
+    material_id = _as_str(card.get("materialId"))
+    version = card.get("version")
+    if not material_id or not isinstance(version, int) or version < 1:
+        return None
+    placement = raw.get("placement")
+    if placement not in ("full", "panel"):
+        placement = "panel" if card.get("placement") == "panel" else "full"
+    title = clamp_text(_as_str(raw.get("title")), TITLE_WORDS, TITLE_CHARS, clamp_copy)
+    caption = _as_nullable(raw.get("caption"))
+    if caption:
+        caption = clamp_text(caption, LEDE_WORDS, LEDE_CHARS, clamp_copy)
+    return {
+        **base,
+        "id": f"slide-mat-{material_id}-v{version}",
+        "layout": "interactive",
+        "source": "teacher",
+        "materialId": material_id,
+        "version": version,
+        "placement": placement,
+        "title": title,
+        "caption": caption,
+        "speakerNotes": base.get("speakerNotes") or "Show this material, then ask what students notice.",
+    }
+
+
 def normalize_slide(
     raw_value: Any,
     *,
     clamp_copy: bool = False,
     figures: dict[str, dict[str, Any]] | None = None,
     lesson_title: str = "Lesson",
+    materials: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     raw_in = _as_dict(raw_value)
     if not raw_in:
@@ -456,6 +512,9 @@ def normalize_slide(
             "timeSec": time_sec,
         }
 
+    if layout == "interactive":
+        return _resolve_interactive(raw, base, materials, clamp_copy)
+
     # concept / default
     return {
         **base,
@@ -522,6 +581,50 @@ def _diversify(slides: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return next_slides
 
 
+def insert_omitted_material_pins(
+    slides: list[dict[str, Any]],
+    cards: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Add pinned cards the model left out. Skip ids already in the deck."""
+    present = {
+        str(slide.get("id"))
+        for slide in slides
+        if slide.get("layout") == "interactive"
+    }
+    missing: list[dict[str, Any]] = []
+    for card in cards or []:
+        if not card.get("pinned"):
+            continue
+        material_id = _as_str(card.get("materialId"))
+        version = card.get("version")
+        if not material_id or not isinstance(version, int):
+            continue
+        slide_id = f"slide-mat-{material_id}-v{version}"
+        if slide_id in present:
+            continue
+        present.add(slide_id)
+        missing.append(
+            {
+                "id": slide_id,
+                "layout": "interactive",
+                "source": "teacher",
+                "lessonNumber": 1,
+                "pageRef": None,
+                "speakerNotes": "Show this material, then ask what students notice.",
+                "materialId": material_id,
+                "version": version,
+                "placement": "full",
+                "title": _as_str(card.get("name")),
+                "caption": None,
+            }
+        )
+    if not missing:
+        return slides
+    if not slides:
+        return missing
+    return [*slides[:1], *missing, *slides[1:]]
+
+
 def normalize_deck(
     raw_slides: list[Any],
     *,
@@ -530,28 +633,69 @@ def normalize_deck(
     figures: dict[str, dict[str, Any]] | None = None,
     lesson_title: str = "Lesson",
     include_as_slide_assets: list[dict[str, Any]] | None = None,
+    materials: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    slides: list[dict[str, Any]] = []
+    prose_raw: list[Any] = []
+    interactive_raw: list[dict[str, Any]] = []
     for item in raw_slides:
+        raw = _as_dict(item)
+        if _as_str(raw.get("layout")) == "interactive":
+            interactive_raw.append(raw)
+        else:
+            prose_raw.append(item)
+
+    slides: list[dict[str, Any]] = []
+    for item in prose_raw:
         normalized = normalize_slide(
             item,
             clamp_copy=clamp_copy,
             figures=figures,
             lesson_title=lesson_title,
+            materials=materials,
         )
         if normalized is not None:
             slides.append(normalized)
+
+    bank: list[dict[str, Any]] = []
+    chosen = 0
+    seen: set[str] = set()
+    for raw in interactive_raw:
+        resolved = _resolve_interactive(
+            raw,
+            {
+                "id": _as_str(raw.get("id"), "slide"),
+                "lessonNumber": _as_int(raw.get("lessonNumber"), 1),
+                "pageRef": _as_nullable(raw.get("pageRef")),
+                "speakerNotes": _as_str(raw.get("speakerNotes")),
+            },
+            materials,
+            clamp_copy,
+        )
+        if resolved is None:
+            continue
+        slide_id = str(resolved["id"])
+        if slide_id in seen:
+            continue
+        card = (materials or {}).get(_as_str(raw.get("materialId"))) or {}
+        if not card.get("pinned"):
+            if chosen >= 2:
+                continue
+            chosen += 1
+        seen.add(slide_id)
+        bank.append(resolved)
 
     if slide_count is not None and slide_count > 0:
         slides = slides[:slide_count]
 
     if not slides:
-        return slides
+        return bank
 
     slides[0] = _force_title(slides[0], lesson_title)
     if len(slides) > 1:
         slides[-1] = _force_statement(slides[-1])
     slides = _diversify(slides)
+    if bank:
+        slides = [*slides[:1], *bank, *slides[1:]]
 
     for asset in include_as_slide_assets or []:
         url = _as_nullable(asset.get("url"))

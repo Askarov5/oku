@@ -1,12 +1,15 @@
 "use client";
 
+import { Button } from "@oku/ui";
 import { Dialog } from "@oku/ui/dialog";
 import type { ChangeEvent, ReactElement } from "react";
 import { useId, useRef, useState } from "react";
 import { QuizLaunchSurface } from "@/components/lessons/quiz-launch-surface";
 import { SlideFilmstrip } from "@/components/lessons/slide-filmstrip";
 import { SlideInspector } from "@/components/lessons/slide-inspector";
+import { MaterialPicker } from "@/components/materials/material-picker";
 import { SlidePrintPages } from "@/components/slides";
+import { interactiveSlideId, type MaterialPlayback, type MaterialRef, type MaterialSearchHit } from "@/lib/materials";
 import type {
   LessonAccess,
   LessonSlide,
@@ -27,6 +30,9 @@ interface LessonSlidesPanelProps {
   shareCode: string;
   access: LessonAccess;
   figures?: StudioFigure[];
+  materials?: MaterialPlayback[];
+  materialPins?: MaterialRef[];
+  onChangePins?: (pins: MaterialRef[]) => void;
   hasQuiz?: boolean;
   leaderboard?: QuizLeaderboardEntry[];
   readOnly?: boolean;
@@ -36,6 +42,8 @@ interface LessonSlidesPanelProps {
   selectedIndex?: number;
   onSelectedIndexChange?: (index: number) => void;
   onChangeSlides: (slides: LessonSlide[]) => void;
+  /** Slides and pins together, so one save does not drop the other. */
+  onChangeDeck?: (slides: LessonSlide[], pins: MaterialRef[]) => void;
   onAccessChange?: (access: LessonAccess) => void;
   onSave?: () => void;
   onStartTeaching: (startIndex: number) => void;
@@ -56,6 +64,9 @@ export const LessonSlidesPanel = ({
   shareCode,
   access,
   figures = [],
+  materials = [],
+  materialPins = [],
+  onChangePins,
   hasQuiz = false,
   leaderboard = [],
   readOnly = false,
@@ -65,12 +76,14 @@ export const LessonSlidesPanel = ({
   selectedIndex: controlledIndex,
   onSelectedIndexChange,
   onChangeSlides,
+  onChangeDeck,
   onAccessChange,
   onSave,
   onStartTeaching,
 }: LessonSlidesPanelProps): ReactElement => {
   const notesHintId = useId();
   const quizDialogTitleId = useId();
+  const materialDialogTitleId = useId();
   const [uncontrolledIndex, setUncontrolledIndex] = useState(0);
   const [quizOpen, setQuizOpen] = useState(false);
   const selectedIndex =
@@ -80,6 +93,7 @@ export const LessonSlidesPanel = ({
     if (controlledIndex === undefined) setUncontrolledIndex(index);
   };
   const uploadRef = useRef<HTMLInputElement | null>(null);
+  const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
 
   const safeIndex = Math.min(
     Math.max(0, selectedIndex),
@@ -111,9 +125,61 @@ export const LessonSlidesPanel = ({
 
   const deleteSlide = (index: number): void => {
     if (slides.length <= 1) return;
+    const removed = slides[index];
     const copy = slides.filter((_, i) => i !== index);
-    onChangeSlides(copy);
+    const nextPins =
+      removed?.layout === "interactive"
+        ? materialPins.filter(
+            (pin) =>
+              !(
+                pin.materialId === removed.materialId &&
+                pin.version === removed.version
+              ),
+          )
+        : materialPins;
+    if (onChangeDeck) onChangeDeck(copy, nextPins);
+    else {
+      onChangeSlides(copy);
+      if (removed?.layout === "interactive") onChangePins?.(nextPins);
+    }
     setSelectedIndex(Math.min(index, copy.length - 1));
+  };
+
+  const pinMaterial = (hit: MaterialSearchHit): void => {
+    const existingIndex = slides.findIndex(
+      (slide) =>
+        slide.layout === "interactive" && slide.materialId === hit.id,
+    );
+    if (existingIndex >= 0) {
+      setSelectedIndex(existingIndex);
+      setMaterialPickerOpen(false);
+      return;
+    }
+    const slide: TeachingSlide = {
+      id: interactiveSlideId(hit.id, hit.latestVersion),
+      layout: "interactive",
+      source: "teacher",
+      lessonNumber: 1,
+      pageRef: null,
+      speakerNotes: "Show this material, then ask what students notice.",
+      materialId: hit.id,
+      version: hit.latestVersion,
+      placement: "full",
+      title: hit.name,
+      caption: null,
+    };
+    const next = [...slides, slide];
+    const nextPins = [
+      ...materialPins.filter((pin) => pin.materialId !== hit.id),
+      { materialId: hit.id, version: hit.latestVersion },
+    ];
+    if (onChangeDeck) onChangeDeck(next, nextPins);
+    else {
+      onChangeSlides(next);
+      onChangePins?.(nextPins);
+    }
+    setSelectedIndex(next.length - 1);
+    setMaterialPickerOpen(false);
   };
 
   const addBlankSlide = (): void => {
@@ -217,16 +283,22 @@ export const LessonSlidesPanel = ({
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <SlidePrintPages slides={slides} lessonTitle={lessonTitle} />
+      <SlidePrintPages
+        slides={slides}
+        lessonTitle={lessonTitle}
+        materials={materials}
+      />
 
       <SlideFilmstrip
         slides={slides}
         selectedIndex={safeIndex}
         readOnly={readOnly}
         uploadRef={uploadRef}
+        materials={materials}
         onSelect={setSelectedIndex}
         onUpload={(event) => void uploadSlideFiles(event)}
         onAddBlank={addBlankSlide}
+        onAddMaterial={readOnly ? undefined : () => setMaterialPickerOpen(true)}
       />
 
       {activeSlide ? (
@@ -241,6 +313,30 @@ export const LessonSlidesPanel = ({
           hasQuiz={hasQuiz}
           notesHintId={notesHintId}
           availableFigures={availableFigures}
+          materials={materials}
+          onUseLatest={
+            onChangePins
+              ? (materialId, version) => {
+                  if (!activeSlide || activeSlide.layout !== "interactive") return;
+                  const nextSlide: TeachingSlide = {
+                    ...activeSlide,
+                    id: interactiveSlideId(materialId, version),
+                    version,
+                  };
+                  const nextSlides = slides.map((item, index) =>
+                    index === safeIndex ? nextSlide : item,
+                  );
+                  const nextPins = materialPins.map((pin) =>
+                    pin.materialId === materialId ? { ...pin, version } : pin,
+                  );
+                  if (onChangeDeck) onChangeDeck(nextSlides, nextPins);
+                  else {
+                    updateSlide(nextSlide);
+                    onChangePins?.(nextPins);
+                  }
+                }
+              : undefined
+          }
           onMove={moveSlide}
           onDelete={() => deleteSlide(safeIndex)}
           onStartQuiz={() => setQuizOpen(true)}
@@ -250,6 +346,32 @@ export const LessonSlidesPanel = ({
           updateSlide={updateSlide}
           patchActive={patchActive}
         />
+      ) : null}
+
+      {materialPickerOpen && !readOnly ? (
+        <Dialog
+          titleId={materialDialogTitleId}
+          title="Add material"
+          description="Choose a published teaching material. It becomes its own slide."
+          maxWidth="2xl"
+          onClose={() => setMaterialPickerOpen(false)}
+        >
+          <MaterialPicker
+            intent="insert"
+            autoFocusSearch
+            selected={materialPins}
+            onToggle={pinMaterial}
+          />
+          <div className="flex justify-end border-t border-[var(--border-hairline)] px-4 py-3">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setMaterialPickerOpen(false)}
+            >
+              Close
+            </Button>
+          </div>
+        </Dialog>
       ) : null}
 
       {quizOpen && hasQuiz && !readOnly ? (

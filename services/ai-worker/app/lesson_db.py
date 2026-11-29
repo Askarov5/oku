@@ -178,7 +178,13 @@ def merge_slides_preserving_teacher(
     replace_teacher: bool,
 ) -> list[dict[str, Any]]:
     """Replace generated slides; keep teacher slides in their previous order."""
-    stamped = [{**slide, "source": "generated"} for slide in generated]
+    stamped = [
+        {
+            **slide,
+            "source": "teacher" if slide.get("layout") == "interactive" else "generated",
+        }
+        for slide in generated
+    ]
     if replace_teacher or not existing:
         return stamped
 

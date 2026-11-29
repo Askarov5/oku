@@ -110,6 +110,19 @@ export interface DoNowSlide extends SlideBase {
   timeSec: number | null;
 }
 
+export type MaterialPlacement = "full" | "panel";
+
+/** A bank item pinned to one version. Not offered in the text-layout picker. */
+export interface InteractiveSlide extends SlideBase {
+  layout: "interactive";
+  materialId: string;
+  version: number;
+  placement: MaterialPlacement;
+  /** Lesson-local title. Empty shows the catalog name. */
+  title: string;
+  caption: string | null;
+}
+
 export type TeachingSlide =
   | TitleSlide
   | ConceptSlide
@@ -122,7 +135,8 @@ export type TeachingSlide =
   | QuoteSlide
   | TimelineSlide
   | PromptSlide
-  | DoNowSlide;
+  | DoNowSlide
+  | InteractiveSlide;
 
 /** Allowed layouts the studio layout picker can switch between. */
 export const SLIDE_LAYOUTS: readonly SlideLayout[] = [

@@ -9,6 +9,7 @@ import {
 import {
   bundleToWorkspace,
   enqueueLessonJob,
+  writeMaterialSnapshot,
   hasActiveJob,
   loadLessonBundle,
   teacherCanMutate,
@@ -64,6 +65,7 @@ export const POST = async (
     .update(lessons)
     .set({ stage: "generating_plan", updatedAt: new Date() })
     .where(eq(lessons.id, id));
+  await writeMaterialSnapshot(id);
   await enqueueLessonJob(id, "plan", {
     model: options.model,
     instruction: options.instruction,

@@ -81,6 +81,7 @@ export const useStudioNavigation = ({
           creativeAngle: activeWorkspace.creativeAngle,
           deliverables: activeWorkspace.deliverables,
           attachments: activeWorkspace.attachments,
+          materialPins: activeWorkspace.materialPins ?? [],
         });
       }
       setWorkflowOverride(null);

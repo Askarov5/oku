@@ -13,6 +13,7 @@ import {
   ClipboardDocumentIcon,
   ClockIcon as Clock,
   DocumentTextIcon,
+  EllipsisVerticalIcon,
   MoonIcon as Moon,
   PencilSquareIcon,
   PlayIcon as Play,
@@ -75,3 +76,4 @@ export const ExternalLinkIcon = icon(ArrowTopRightOnSquareIcon);
 export const TrophyIcon = icon(Trophy);
 export const DocumentIcon = icon(DocumentTextIcon);
 export const BookOpenIcon = icon(BookOpen);
+export const DotsIcon = icon(EllipsisVerticalIcon);

@@ -10,6 +10,7 @@ import {
   buildGrounding,
   bundleToWorkspace,
   enqueueLessonJob,
+  writeMaterialSnapshot,
   ensureSampleLesson,
   listTeacherLessons,
   loadLessonBundle,
@@ -21,6 +22,7 @@ import {
   DEFAULT_QUIZ_COUNT,
   DEFAULT_SLIDE_COUNT,
 } from "@/lib/lesson-studio";
+import { parseMaterialPins } from "@/lib/materials/store";
 import { requireUser } from "@/lib/user-session";
 
 export const GET = async (request: Request): Promise<NextResponse> => {
@@ -42,6 +44,7 @@ interface CreateLessonBody {
   creativeAngle?: string;
   deliverables?: LessonDeliverableFlags;
   attachments?: StudioAttachment[];
+  materialPins?: unknown;
   model?: unknown;
   instruction?: unknown;
 }
@@ -138,6 +141,7 @@ export const POST = async (request: Request): Promise<NextResponse> => {
       slides: [],
       homework: [],
       grounding,
+      materialPins: parseMaterialPins(body.materialPins),
       conceptId: null,
       isSample: false,
       access: "draft",
@@ -148,6 +152,7 @@ export const POST = async (request: Request): Promise<NextResponse> => {
     return NextResponse.json({ error: "Could not create lesson" }, { status: 500 });
   }
 
+  await writeMaterialSnapshot(lesson.id);
   await enqueueLessonJob(lesson.id, "plan", {
     model: generation.model,
     instruction: generation.instruction,

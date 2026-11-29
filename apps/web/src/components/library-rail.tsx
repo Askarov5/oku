@@ -234,6 +234,13 @@ export const LibraryRail = (): ReactElement => {
       <Link href="/lessons" className={rowClass(false)}>
         Lesson Studio
       </Link>
+      <Link
+        href="/admin/materials"
+        aria-current={pathname === "/admin/materials" ? "page" : undefined}
+        className={rowClass(pathname === "/admin/materials")}
+      >
+        Materials
+      </Link>
 
       {bookId && data && outline ? (
         <div className="mt-4 border-t border-[var(--rail-hover)] pt-4">

@@ -14,6 +14,9 @@ import { StatementLayout } from "@/components/slides/layouts/statement-layout";
 import { StepsLayout } from "@/components/slides/layouts/steps-layout";
 import { TimelineLayout } from "@/components/slides/layouts/timeline-layout";
 import { TitleLayout } from "@/components/slides/layouts/title-layout";
+import { MaterialFrame } from "@/components/materials/material-frame";
+import type { MaterialPlayback } from "@/lib/materials";
+import { SlideMarkdown } from "@/components/slides/slide-markdown";
 import type { TeachingSlide } from "@/lib/slides";
 
 export const SLIDE_WIDTH = 1920;
@@ -24,9 +27,66 @@ interface SlideStageProps {
   className?: string;
   /** When true, skip ResizeObserver and fill the parent 1:1 (print pages). */
   fixed?: boolean;
+  /** Mount the material iframe. Thumbnails and print stay on the poster. */
+  live?: boolean;
+  materials?: MaterialPlayback[];
 }
 
-const SlideBody = ({ slide }: { slide: TeachingSlide }): ReactElement => {
+const playbackFor = (
+  slide: TeachingSlide,
+  materials: MaterialPlayback[],
+): MaterialPlayback | undefined => {
+  if (slide.layout !== "interactive") return undefined;
+  return materials.find(
+    (item) => item.materialId === slide.materialId && item.version === slide.version,
+  );
+};
+
+const InteractiveLayout = ({
+  slide,
+  playback,
+  live,
+}: {
+  slide: Extract<TeachingSlide, { layout: "interactive" }>;
+  playback?: MaterialPlayback;
+  live: boolean;
+}): ReactElement => {
+  const label = slide.title.trim() || playback?.name || "Material";
+  if (slide.placement === "panel") {
+    return (
+      <div className="grid h-full grid-cols-2 gap-0">
+        <div className="flex flex-col justify-center px-[100px] py-[90px]">
+          <h2 className="text-[56px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--text-primary)]">
+            <SlideMarkdown text={label} compact />
+          </h2>
+          {slide.caption ? (
+            <div className="mt-10 text-[32px] leading-[1.4] text-[var(--text-secondary)] [&_p]:my-0">
+              <SlideMarkdown text={slide.caption} />
+            </div>
+          ) : null}
+        </div>
+        <div className="flex items-center justify-center border-l border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-[60px]">
+          <MaterialFrame slide={slide} playback={playback} live={live} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="h-full w-full">
+      <MaterialFrame slide={slide} playback={playback} live={live} />
+    </div>
+  );
+};
+
+const SlideBody = ({
+  slide,
+  live,
+  materials,
+}: {
+  slide: TeachingSlide;
+  live: boolean;
+  materials: MaterialPlayback[];
+}): ReactElement => {
   switch (slide.layout) {
     case "title":
       return <TitleLayout slide={slide} />;
@@ -52,6 +112,14 @@ const SlideBody = ({ slide }: { slide: TeachingSlide }): ReactElement => {
       return <PromptLayout slide={slide} />;
     case "do_now":
       return <DoNowLayout slide={slide} />;
+    case "interactive":
+      return (
+        <InteractiveLayout
+          slide={slide}
+          playback={playbackFor(slide, materials)}
+          live={live}
+        />
+      );
   }
 };
 
@@ -60,6 +128,8 @@ export const SlideStage = ({
   slide,
   className = "",
   fixed = false,
+  live = false,
+  materials = [],
 }: SlideStageProps): ReactElement => {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -88,7 +158,7 @@ export const SlideStage = ({
         className={`relative overflow-hidden bg-[var(--bg-surface)] text-[var(--text-primary)] ${className}`}
         style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT }}
       >
-        <SlideBody slide={slide} />
+        <SlideBody slide={slide} live={live} materials={materials} />
       </div>
     );
   }
@@ -107,7 +177,7 @@ export const SlideStage = ({
           transform: `translate(-50%, -50%) scale(${scale})`,
         }}
       >
-        <SlideBody slide={slide} />
+        <SlideBody slide={slide} live={live} materials={materials} />
       </div>
     </div>
   );

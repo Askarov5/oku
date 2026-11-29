@@ -12,6 +12,7 @@ import { ClockIcon } from "@/components/lessons/lesson-icons";
 import { QuizLaunchSurface } from "@/components/lessons/quiz-launch-surface";
 import { SlideStage } from "@/components/slides";
 import { SlideMarkdown } from "@/components/slides/slide-markdown";
+import type { MaterialPlayback } from "@/lib/materials";
 import type {
   LessonAccess,
   LessonSlide,
@@ -26,6 +27,7 @@ interface TeachPresenterModalProps {
   lessonTitle: string;
   minutesPerLesson: number;
   slides: LessonSlide[];
+  materials?: MaterialPlayback[];
   initialIndex: number;
   shareCode: string;
   access: LessonAccess;
@@ -48,6 +50,7 @@ export const TeachPresenterModal = ({
   lessonTitle,
   minutesPerLesson,
   slides,
+  materials = [],
   initialIndex,
   shareCode,
   access,
@@ -234,7 +237,7 @@ export const TeachPresenterModal = ({
                   Slide {index + 1} / {slides.length}
                 </span>
               </div>
-              <SlideStage slide={slide} />
+              <SlideStage slide={slide} live materials={materials} />
             </div>
 
             {showNotes && slide.speakerNotes ? (

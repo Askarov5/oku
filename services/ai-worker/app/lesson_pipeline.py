@@ -104,7 +104,12 @@ class LessonPipeline:
             resolve_slide_count,
         )
 
-        from app.slide_normalize import build_figure_allowlist, normalize_deck
+        from app.slide_normalize import (
+            build_figure_allowlist,
+            insert_omitted_material_pins,
+            normalize_deck,
+            _material_index,
+        )
 
         grounding = lesson.get("grounding") or {}
         plan_blocks = lesson.get("plan_blocks") or []
@@ -205,11 +210,13 @@ class LessonPipeline:
         if rebuild_slides:
             raw_slides = [slide.model_dump() for slide in payload.slides]
             figures = build_figure_allowlist(list(grounding.get("figures") or []))
+            material_cards = list(grounding.get("materials") or [])
             generated = normalize_deck(
                 raw_slides,
                 slide_count=slide_count,
                 clamp_copy=True,
                 figures=figures,
+                materials=_material_index(material_cards),
                 lesson_title=str(
                     lesson.get("title") or grounding.get("unitTitle") or "Lesson"
                 ),
@@ -230,11 +237,26 @@ class LessonPipeline:
                     len(generated),
                     slide_count,
                 )
+            if not replace_teacher:
+                kept_ids = {
+                    str(slide.get("id"))
+                    for slide in existing_slides
+                    if slide.get("layout") == "interactive"
+                }
+                generated = [
+                    slide
+                    for slide in generated
+                    if str(slide.get("id")) not in kept_ids
+                ]
             slides_out = lesson_db.merge_slides_preserving_teacher(
                 existing_slides,
                 generated,
                 replace_teacher=replace_teacher,
             )
+            # replaceTeacherEdits drops bank slides already in the deck.
+            # A first generation still has to place every pin the model omitted.
+            if not replace_teacher or not existing_slides:
+                slides_out = insert_omitted_material_pins(slides_out, material_cards)
 
         with dbmod.connect() as conn:
             lesson_db.touch_lesson_job(conn, job_id=job["id"])

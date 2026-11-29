@@ -52,7 +52,12 @@ const sectionFingerprint = (
   lesson: LessonWorkspace,
   section: StudioSaveSection,
 ): string => {
-  if (section === "slides") return JSON.stringify(lesson.slides ?? []);
+  if (section === "slides") {
+    return JSON.stringify({
+      slides: lesson.slides ?? [],
+      materialPins: lesson.materialPins ?? [],
+    });
+  }
   if (section === "questions") return JSON.stringify(lesson.questions ?? []);
   return JSON.stringify(lesson.homework ?? []);
 };
@@ -84,6 +89,7 @@ const initialSetupForBooks = (
       homeworkCount: DEFAULT_HOMEWORK_COUNT,
     },
     attachments: [],
+    materialPins: [],
   };
 };
 
@@ -163,6 +169,7 @@ export interface UseStudioWorkspaceReturn {
   patchStudioSlides: (
     lessonId: string,
     slides: LessonWorkspace["slides"],
+    materialPins?: LessonWorkspace["materialPins"],
   ) => void;
   patchStudioQuestions: (
     lessonId: string,
@@ -261,6 +268,8 @@ export const useStudioWorkspace = ({
       leaderboard: lesson.leaderboard ?? [],
       homeworkLeaderboard: lesson.homeworkLeaderboard ?? [],
       attachments: lesson.attachments ?? [],
+      materialPins: lesson.materialPins ?? [],
+      materials: lesson.materials ?? [],
     }),
     [],
   );
@@ -431,6 +440,10 @@ export const useStudioWorkspace = ({
         });
         // Partial patches must not clobber arrays with undefined.
         if (patch.slides === undefined) next.slides = item.slides ?? [];
+        if (patch.materialPins === undefined) {
+          next.materialPins = item.materialPins ?? [];
+        }
+        if (patch.materials === undefined) next.materials = item.materials ?? [];
         if (patch.questions === undefined) next.questions = item.questions ?? [];
         if (patch.homework === undefined) next.homework = item.homework ?? [];
         if (patch.planBlocks === undefined) {
@@ -538,7 +551,7 @@ export const useStudioWorkspace = ({
     const fingerprint = sectionFingerprint(lesson, section);
     const body =
       section === "slides"
-        ? { slides: lesson.slides }
+        ? { slides: lesson.slides, materialPins: lesson.materialPins ?? [] }
         : section === "questions"
           ? { questions: lesson.questions }
           : { homework: lesson.homework };
@@ -593,8 +606,12 @@ export const useStudioWorkspace = ({
   const patchStudioSlides = (
     lessonId: string,
     slides: LessonWorkspace["slides"],
+    materialPins?: LessonWorkspace["materialPins"],
   ): void => {
-    patchWorkspace(lessonId, { slides });
+    patchWorkspace(lessonId, {
+      slides,
+      ...(materialPins !== undefined ? { materialPins } : {}),
+    });
     scheduleSectionAutosave(lessonId, "slides");
   };
 

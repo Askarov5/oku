@@ -13,6 +13,8 @@ import dynamic from "next/dynamic";
 import type { ReactElement } from "react";
 import { FullscreenIcon, PlusIcon } from "@/components/lessons/lesson-icons";
 import { SlideStage } from "@/components/slides";
+import type { MaterialPlayback } from "@/lib/materials";
+import { MATERIAL_KIND_LABELS } from "@/lib/materials";
 import type { StudioFigure } from "@/lib/lesson-studio";
 import {
   SLIDE_LAYOUT_LABELS,
@@ -44,6 +46,8 @@ export interface SlideInspectorProps {
   hasQuiz?: boolean;
   notesHintId: string;
   availableFigures: Array<StudioFigure & { url: string }>;
+  materials?: MaterialPlayback[];
+  onUseLatest?: (materialId: string, version: number) => void;
   onMove: (direction: -1 | 1) => void;
   onDelete: () => void;
   onStartQuiz: () => void;
@@ -66,6 +70,8 @@ export const SlideInspector = ({
   hasQuiz = false,
   notesHintId,
   availableFigures,
+  materials = [],
+  onUseLatest,
   onMove,
   onDelete,
   onStartQuiz,
@@ -137,7 +143,7 @@ export const SlideInspector = ({
           </div>
         ) : null}
       </div>
-      <SlideStage slide={activeSlide} />
+      <SlideStage slide={activeSlide} live materials={materials} />
     </div>
 
     {!readOnly ? (
@@ -157,6 +163,85 @@ export const SlideInspector = ({
         </div>
 
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          {activeSlide.layout === "interactive" ? (
+            <div className="sm:col-span-2">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">
+                Material
+              </p>
+              <p className="mt-1 text-sm">
+                {materials.find(
+                  (item) =>
+                    item.materialId === activeSlide.materialId &&
+                    item.version === activeSlide.version,
+                )?.name ?? "This material is no longer in the bank."}
+              </p>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                {(() => {
+                  const playback = materials.find(
+                    (item) =>
+                      item.materialId === activeSlide.materialId &&
+                      item.version === activeSlide.version,
+                  );
+                  if (!playback) return null;
+                  return `${MATERIAL_KIND_LABELS[playback.kind]}. ${playback.description}`;
+                })()}
+              </p>
+              <label className="mt-3 grid gap-1 text-sm">
+                Caption
+                <input
+                  value={activeSlide.caption ?? ""}
+                  disabled={readOnly}
+                  onChange={(event) =>
+                    updateSlide({
+                      ...activeSlide,
+                      caption: event.target.value.trim() ? event.target.value : null,
+                    })
+                  }
+                  className={fieldClass}
+                />
+              </label>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-sm">
+                  Placement
+                  <select
+                    value={activeSlide.placement}
+                    disabled={readOnly}
+                    onChange={(event) =>
+                      updateSlide({
+                        ...activeSlide,
+                        placement: event.target.value === "panel" ? "panel" : "full",
+                      })
+                    }
+                    className={fieldClass}
+                  >
+                    <option value="full">Full slide</option>
+                    <option value="panel">Beside the title</option>
+                  </select>
+                </label>
+                {(() => {
+                  const playback = materials.find(
+                    (item) => item.materialId === activeSlide.materialId,
+                  );
+                  if (!playback || !onUseLatest || playback.latestVersion <= activeSlide.version) {
+                    return null;
+                  }
+                  return (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="self-end"
+                      onClick={() =>
+                        onUseLatest(activeSlide.materialId, playback.latestVersion)
+                      }
+                    >
+                      Use latest version
+                    </Button>
+                  );
+                })()}
+              </div>
+            </div>
+          ) : (
           <div>
             <label
               htmlFor="slide-layout-select"
@@ -179,6 +264,7 @@ export const SlideInspector = ({
               ))}
             </select>
           </div>
+          )}
 
           {"title" in activeSlide ? (
             <div className="sm:col-span-2">

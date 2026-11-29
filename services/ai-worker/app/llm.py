@@ -18,6 +18,7 @@ from app.prompts import (
     normalize_toc_entries,
     prompt_for_role,
 )
+from app.table_lift import lift_complex_tables
 
 logger = logging.getLogger("oku.worker")
 
@@ -434,6 +435,27 @@ def _unit_header_as_markdown(block: dict[str, Any]) -> dict[str, Any]:
     return {"type": "markdown", "markdown": f"{hashes} {block.get('title', '')}".strip()}
 
 
+def _lift_markdown_tables(markdown: str) -> list[dict[str, Any]]:
+    """A complex pipe table becomes a table block; a simple one stays Markdown.
+
+    The model is asked to emit a table component for a grid GFM cannot draw.
+    When it leaves that grid in Markdown, the stored page would keep a table
+    the reader cannot render as a grid.
+    """
+    blocks: list[dict[str, Any]] = []
+    for piece in lift_complex_tables(markdown):
+        if piece["kind"] == "markdown":
+            blocks.append({"type": "markdown", "markdown": piece["markdown"]})
+            continue
+        table, _ = _normalize_table(
+            {"caption": piece.get("caption"), "rows": piece.get("rows")}
+        )
+        if table is None:
+            return [{"type": "markdown", "markdown": markdown}]
+        blocks.append(table)
+    return blocks
+
+
 def parse_page_response(
     content: str,
     *,
@@ -462,10 +484,16 @@ def parse_page_response(
     for raw in payload["blocks"]:
         block, warning = _normalize_block(raw)
         if block is not None and block["type"] == "markdown":
-            if allow_headers:
-                blocks.extend(split_numbered_headings(block["markdown"]))
-            else:
-                blocks.append(block)
+            fragments = (
+                split_numbered_headings(block["markdown"])
+                if allow_headers
+                else [block]
+            )
+            for fragment in fragments:
+                if fragment["type"] == "markdown":
+                    blocks.extend(_lift_markdown_tables(fragment["markdown"]))
+                else:
+                    blocks.append(fragment)
         elif block is not None and block["type"] == "unit_header" and not allow_headers:
             blocks.append(_unit_header_as_markdown(block))
         elif block is not None:
