@@ -89,11 +89,17 @@ const baseComponents: Components = {
       {...props}
     />
   ),
-  code: ({ node: _node, ...props }) => (
-    <code className="font-mono text-[0.9em]" {...props} />
+  code: ({ node: _node, className, ...props }) => (
+    <code
+      className={`rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[color-mix(in_oklab,var(--bg-canvas)_70%,var(--border-hairline))] px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[0.9em] text-[var(--text-primary)] ${className ?? ""}`}
+      {...props}
+    />
   ),
   pre: ({ node: _node, ...props }) => (
-    <pre className="my-4 overflow-x-auto text-sm" {...props} />
+    <pre
+      className="my-4 overflow-x-auto rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 font-[family-name:var(--font-mono)] text-sm leading-relaxed text-[var(--text-primary)] [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[length:inherit] [&_code]:leading-[inherit] [&_code]:rounded-none"
+      {...props}
+    />
   ),
   a: ({ node: _node, ...props }) => (
     <a
