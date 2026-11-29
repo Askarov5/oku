@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Notice, fieldClass } from "@oku/ui";
+import { Button, Checkbox, Notice, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminDialog } from "@oku/ui/dialog";
@@ -267,19 +267,13 @@ export const LessonGenerateDialog = ({
             {mode === "regenerate-materials" && materialsOptions ? (
               <div className="flex flex-col gap-3 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] p-3">
                 <p className="text-sm font-medium">Rebuild</p>
-                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-                  <span className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={materialsOptions.rebuildSlides}
-                      disabled={busy}
-                      onChange={(event) =>
-                        patchMaterials({ rebuildSlides: event.target.checked })
-                      }
-                      className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
-                    />
-                    Slides
-                  </span>
+                <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <Checkbox
+                    checked={materialsOptions.rebuildSlides}
+                    disabled={busy}
+                    label="Slides"
+                    onChange={(checked) => patchMaterials({ rebuildSlides: checked })}
+                  />
                   <input
                     type="number"
                     min={DELIVERABLE_COUNT_MIN}
@@ -294,20 +288,14 @@ export const LessonGenerateDialog = ({
                     }
                     className="w-16 rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right font-[family-name:var(--font-mono)] text-xs tabular-nums"
                   />
-                </label>
-                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-                  <span className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={materialsOptions.rebuildQuiz}
-                      disabled={busy}
-                      onChange={(event) =>
-                        patchMaterials({ rebuildQuiz: event.target.checked })
-                      }
-                      className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
-                    />
-                    Quiz
-                  </span>
+                </div>
+                <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <Checkbox
+                    checked={materialsOptions.rebuildQuiz}
+                    disabled={busy}
+                    label="Quiz"
+                    onChange={(checked) => patchMaterials({ rebuildQuiz: checked })}
+                  />
                   <input
                     type="number"
                     min={DELIVERABLE_COUNT_MIN}
@@ -322,22 +310,16 @@ export const LessonGenerateDialog = ({
                     }
                     className="w-16 rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right font-[family-name:var(--font-mono)] text-xs tabular-nums"
                   />
-                </label>
-                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-                  <span className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={materialsOptions.rebuildHomework}
-                      disabled={busy}
-                      onChange={(event) =>
-                        patchMaterials({
-                          rebuildHomework: event.target.checked,
-                        })
-                      }
-                      className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
-                    />
-                    Homework
-                  </span>
+                </div>
+                <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <Checkbox
+                    checked={materialsOptions.rebuildHomework}
+                    disabled={busy}
+                    label="Homework"
+                    onChange={(checked) =>
+                      patchMaterials({ rebuildHomework: checked })
+                    }
+                  />
                   <input
                     type="number"
                     min={DELIVERABLE_COUNT_MIN}
@@ -352,21 +334,15 @@ export const LessonGenerateDialog = ({
                     }
                     className="w-16 rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right font-[family-name:var(--font-mono)] text-xs tabular-nums"
                   />
-                </label>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={materialsOptions.replaceTeacherEdits}
-                    disabled={busy}
-                    onChange={(event) =>
-                      patchMaterials({
-                        replaceTeacherEdits: event.target.checked,
-                      })
-                    }
-                    className="size-5 shrink-0 rounded-[var(--rounded-xs)]"
-                  />
-                  Replace what I added or edited
-                </label>
+                </div>
+                <Checkbox
+                  checked={materialsOptions.replaceTeacherEdits}
+                  disabled={busy}
+                  label="Replace what I added or edited"
+                  onChange={(checked) =>
+                    patchMaterials({ replaceTeacherEdits: checked })
+                  }
+                />
                 {contextLine ? (
                   <p className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-secondary)]">
                     {contextLine}

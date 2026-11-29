@@ -162,6 +162,21 @@ body {
  * Browser surfaces. The :root prefix lifts these above Tailwind's preflight,
  * which loads after this file and would otherwise reset placeholder color.
  */
+/*
+ * Select locks body scroll while its list is open and adds a right margin the
+ * width of the scrollbar, which shifts the page left. Undo that unless a
+ * dialog is already holding the lock.
+ */
+html body[data-scroll-locked]:not(:has([role="dialog"])):has([data-radix-select-viewport]),
+html body[data-scroll-locked]:not(:has([role="dialog"])):has([role="listbox"]),
+html body[data-scroll-locked]:not(:has([role="dialog"])):has([role="menu"]) {
+  overflow: visible !important;
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+  position: static !important;
+  --removed-body-scroll-bar-size: 0px;
+}
+
 :root ::placeholder {
   color: var(--text-secondary);
   opacity: 1;

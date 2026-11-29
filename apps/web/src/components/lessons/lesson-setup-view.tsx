@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, HelpMark, TrashIcon, fieldClass } from "@oku/ui";
+import { Button, Checkbox, HelpMark, Select, TrashIcon, fieldClass } from "@oku/ui";
 import type { ChangeEvent, DragEvent, ReactElement } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -308,21 +308,22 @@ export const LessonSetupView = ({
               >
                 Language
               </label>
-              <select
+              <Select
                 id="studio-catalog-language"
+                className="mt-1.5"
                 value={filters.language}
-                onChange={(event) =>
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "ky", label: "Kyrgyz" },
+                  { value: "ru", label: "Russian" },
+                  { value: "en", label: "English" },
+                ]}
+                onChange={(language) =>
                   patchFilters({
-                    language: event.target.value as StudioCatalogFilters["language"],
+                    language: language as StudioCatalogFilters["language"],
                   })
                 }
-                className={`${fieldClass} mt-1.5`}
-              >
-                <option value="all">All</option>
-                <option value="ky">Kyrgyz</option>
-                <option value="ru">Russian</option>
-                <option value="en">English</option>
-              </select>
+              />
             </div>
             <div>
               <label
@@ -331,26 +332,23 @@ export const LessonSetupView = ({
               >
                 Grade
               </label>
-              <select
+              <Select
                 id="studio-catalog-grade"
+                className="mt-1.5"
                 value={filters.grade === "all" ? "all" : String(filters.grade)}
-                onChange={(event) =>
+                options={[
+                  { value: "all", label: "All" },
+                  ...grades.map((grade) => ({
+                    value: String(grade),
+                    label: `Grade ${grade}`,
+                  })),
+                ]}
+                onChange={(next) =>
                   patchFilters({
-                    grade:
-                      event.target.value === "all"
-                        ? "all"
-                        : Number(event.target.value),
+                    grade: next === "all" ? "all" : Number(next),
                   })
                 }
-                className={`${fieldClass} mt-1.5`}
-              >
-                <option value="all">All</option>
-                {grades.map((grade) => (
-                  <option key={grade} value={grade}>
-                    Grade {grade}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div className="sm:col-span-2 lg:col-span-4">
               <label
@@ -359,21 +357,19 @@ export const LessonSetupView = ({
               >
                 Category
               </label>
-              <select
+              <Select
                 id="studio-catalog-category"
+                className="mt-1.5"
                 value={filters.category}
-                onChange={(event) =>
-                  patchFilters({ category: event.target.value })
-                }
-                className={`${fieldClass} mt-1.5`}
-              >
-                <option value="all">All categories</option>
-                {categories.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "all", label: "All categories" },
+                  ...categories.map((category) => ({
+                    value: category,
+                    label: category,
+                  })),
+                ]}
+                onChange={(category) => patchFilters({ category })}
+              />
             </div>
           </div>
 
@@ -667,15 +663,12 @@ export const LessonSetupView = ({
 
                     <div className="flex items-center gap-3">
                       {item.previewUrl ? (
-                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
-                          <input
-                            type="checkbox"
-                            checked={item.includeAsSlide}
-                            onChange={() => toggleAttachmentSlide(item.id)}
-                            className="size-6 rounded-[var(--rounded-xs)]"
-                          />
-                          Insert as slide
-                        </label>
+                        <Checkbox
+                          checked={item.includeAsSlide}
+                          label="Insert as slide"
+                          className="font-normal text-[var(--text-secondary)]"
+                          onChange={() => toggleAttachmentSlide(item.id)}
+                        />
                       ) : null}
                       <Button
                         variant="ghost"
@@ -838,33 +831,21 @@ export const LessonSetupView = ({
               </HelpMark>
             </legend>
             <div className="mt-3 flex flex-col gap-1">
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={draft.deliverables.slides}
-                  onChange={() => toggleDeliverable("slides")}
-                  className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
-                />
-                Slides
-              </label>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={draft.deliverables.kahootTest}
-                  onChange={() => toggleDeliverable("kahootTest")}
-                  className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
-                />
-                Quiz
-              </label>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={draft.deliverables.homework}
-                  onChange={() => toggleDeliverable("homework")}
-                  className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
-                />
-                Homework
-              </label>
+              <Checkbox
+                checked={draft.deliverables.slides}
+                label="Slides"
+                onChange={() => toggleDeliverable("slides")}
+              />
+              <Checkbox
+                checked={draft.deliverables.kahootTest}
+                label="Quiz"
+                onChange={() => toggleDeliverable("kahootTest")}
+              />
+              <Checkbox
+                checked={draft.deliverables.homework}
+                label="Homework"
+                onChange={() => toggleDeliverable("homework")}
+              />
             </div>
           </fieldset>
 

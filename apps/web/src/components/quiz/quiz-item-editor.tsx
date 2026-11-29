@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, TrashIcon, fieldClass } from "@oku/ui";
+import { Button, Checkbox, Select, TrashIcon, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
 import type { QuizItem, QuizItemKind } from "@/lib/quiz";
 import { CHOICE_SHAPES, DEFAULT_TIME_LIMITS } from "@/lib/quiz";
@@ -151,16 +151,11 @@ export const QuizItemEditor = ({
         />
       </label>
 
-      <label className="inline-flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={item.requireExplanation}
-          onChange={(event) =>
-            onChange({ ...item, requireExplanation: event.target.checked })
-          }
-        />
-        Require explanation
-      </label>
+      <Checkbox
+        checked={item.requireExplanation}
+        label="Require explanation"
+        onChange={(checked) => onChange({ ...item, requireExplanation: checked })}
+      />
 
       {item.kind === "multiple_choice" || item.kind === "checkboxes" ? (
         <div className="space-y-2">
@@ -303,27 +298,24 @@ export const QuizItemEditor = ({
                   })
                 }
               />
-              <select
-                className={fieldClass}
+              <Select
                 value={item.answer?.pairs[prompt.id] ?? ""}
-                onChange={(event) =>
+                options={item.options.map((option) => ({
+                  value: option.id,
+                  label: option.text,
+                }))}
+                onChange={(match) =>
                   onChange({
                     ...item,
                     answer: {
                       pairs: {
                         ...(item.answer?.pairs ?? {}),
-                        [prompt.id]: event.target.value,
+                        [prompt.id]: match,
                       },
                     },
                   })
                 }
-              >
-                {item.options.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.text}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           ))}
         </div>

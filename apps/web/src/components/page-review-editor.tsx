@@ -6,10 +6,12 @@ import type { HeadingLevel, PageBlock, PageExtractedJson, TableBlock } from "@ok
 import {
   Button,
   Card,
+  Checkbox,
   ChevronDownIcon,
   ChevronUpIcon,
   CloseIcon,
   Notice,
+  Select,
   fieldClass,
 } from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
@@ -421,26 +423,21 @@ export const PageReviewEditor = ({
                   }
                 />
               </label>
-              <label className="flex items-start gap-3 text-sm sm:pt-6">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent-primary)] coarse:h-5 coarse:w-5"
+              <div className="text-sm sm:pt-6">
+                <Checkbox
                   checked={json.continuesFromPrevious}
-                  onChange={(event) =>
+                  label="Starts mid-paragraph"
+                  onChange={(checked) =>
                     editJson((current) => ({
                       ...current,
-                      continuesFromPrevious: event.target.checked,
+                      continuesFromPrevious: checked,
                     }))
                   }
                 />
-                <span>
-                  Starts mid-paragraph
-                  <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">
-                    The first text continues a paragraph from the previous
-                    page.
-                  </span>
-                </span>
-              </label>
+                <p className="mt-0.5 max-w-prose pl-7 text-xs text-[var(--text-secondary)]">
+                  The first text continues a paragraph from the previous page.
+                </p>
+              </div>
             </div>
 
             {json.blocks.length === 0 ? (
@@ -630,25 +627,23 @@ export const PageReviewEditor = ({
                                 }
                               />
                             </label>
-                            <label className="block w-20 shrink-0 text-sm">
-                              Level
-                              <select
+                            <div className="w-20 shrink-0 text-sm">
+                              <span className="block">Level</span>
+                              <Select
                                 aria-label="Heading level"
-                                className={`${FIELD} mt-1 font-mono`}
-                                value={headingLevel(block.title, block.level)}
-                                onChange={(event) =>
+                                className="mt-1 font-mono"
+                                value={String(headingLevel(block.title, block.level))}
+                                options={[1, 2, 3, 4, 5, 6].map((level) => ({
+                                  value: String(level),
+                                  label: `H${level}`,
+                                }))}
+                                onChange={(next) =>
                                   patchBlock(block.id, {
-                                    level: Number(event.target.value) as HeadingLevel,
+                                    level: Number(next) as HeadingLevel,
                                   })
                                 }
-                              >
-                                {[1, 2, 3, 4, 5, 6].map((level) => (
-                                  <option key={level} value={level}>
-                                    H{level}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
+                              />
+                            </div>
                           </div>
                           <p className="mt-2 text-xs text-[var(--text-secondary)]">
                             H1 is a chapter, H2 a lesson, H3–H6 a subsection.

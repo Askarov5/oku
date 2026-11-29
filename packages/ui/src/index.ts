@@ -38,8 +38,14 @@ export {
 export type { IconProps } from "./icons";
 export { HelpMark } from "./help-mark";
 export type { HelpMarkProps } from "./help-mark";
+export { Combobox } from "./combobox";
+export type { ComboboxGroup, ComboboxOption, ComboboxProps } from "./combobox";
+export { Checkbox } from "./checkbox";
+export type { CheckboxProps } from "./checkbox";
 export { LabeledField } from "./labeled-field";
 export type { LabeledFieldProps } from "./labeled-field";
+export { Select } from "./select";
+export type { SelectGroup, SelectOption, SelectProps } from "./select";
 export { Notice } from "./notice";
 export type { NoticeProps, NoticeState, NoticeTone } from "./notice";
 export { SaveButton } from "./save-button";

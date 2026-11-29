@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, PlusIcon, SegmentedTabs, SparklesIcon, UploadIcon, fieldClass } from "@oku/ui";
+import { Button, PlusIcon, SegmentedTabs, Select, SparklesIcon, UploadIcon, fieldClass } from "@oku/ui";
 import { AdminGate } from "@/components/admin-gate";
 import { CatalogFields } from "@/components/catalog-fields";
 import { MaterialField } from "@/components/materials/material-field";
@@ -417,54 +417,51 @@ const AdminMaterialsPage = (): ReactElement => {
                   onChange={(next) => setDraft((current) => ({ ...current, ...next }))}
                 />
                 <MaterialField label="What it is">
-                  <select
+                  <Select
                     value={draft.kind}
-                    onChange={(event) =>
+                    className="font-normal"
+                    options={TEACHING_MATERIAL_KINDS.map((kind) => ({
+                      value: kind,
+                      label: MATERIAL_KIND_LABELS[kind],
+                    }))}
+                    onChange={(kind) =>
                       setDraft((current) => ({
                         ...current,
-                        kind: event.target.value as TeachingMaterialKind,
+                        kind: kind as TeachingMaterialKind,
                       }))
                     }
-                    className={`${fieldClass} font-normal`}
-                  >
-                    {TEACHING_MATERIAL_KINDS.map((kind) => (
-                      <option key={kind} value={kind}>
-                        {MATERIAL_KIND_LABELS[kind]}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </MaterialField>
                 <MaterialField label="Status">
-                  <select
+                  <Select
                     value={draft.status}
-                    onChange={(event) =>
+                    className="font-normal"
+                    options={[
+                      { value: "draft", label: "Draft" },
+                      { value: "published", label: "Published" },
+                      { value: "archived", label: "Archived" },
+                    ]}
+                    onChange={(status) =>
                       setDraft((current) => ({
                         ...current,
-                        status: event.target.value as TeachingMaterialStatus,
+                        status: status as TeachingMaterialStatus,
                       }))
                     }
-                    className={`${fieldClass} font-normal`}
-                  >
-                    <option value="draft">Draft</option>
-                    <option value="published">Published</option>
-                    <option value="archived">Archived</option>
-                  </select>
+                  />
                 </MaterialField>
                 <MaterialField label="Language">
-                  <select
+                  <Select
                     value={draft.language}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        language: event.target.value,
-                      }))
+                    className="font-normal"
+                    options={[
+                      { value: "en", label: "English" },
+                      { value: "ru", label: "Russian" },
+                      { value: "ky", label: "Kyrgyz" },
+                    ]}
+                    onChange={(language) =>
+                      setDraft((current) => ({ ...current, language }))
                     }
-                    className={`${fieldClass} font-normal`}
-                  >
-                    <option value="en">English</option>
-                    <option value="ru">Russian</option>
-                    <option value="ky">Kyrgyz</option>
-                  </select>
+                  />
                 </MaterialField>
                 <MaterialField label="Grade">
                   <input

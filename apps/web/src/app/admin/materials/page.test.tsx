@@ -2,7 +2,7 @@
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import AdminMaterialsPage from "./page";
 
 import "@testing-library/jest-dom/vitest";
@@ -21,6 +21,13 @@ const row = {
   entryUrl: "/api/media/materials/mat-1/v9/index.html",
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
+
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = () => false;
+  HTMLElement.prototype.setPointerCapture = () => undefined;
+  HTMLElement.prototype.releasePointerCapture = () => undefined;
+  Element.prototype.scrollIntoView = () => undefined;
+});
 
 const jsonResponse = (body: unknown, status = 200): Response =>
   ({
@@ -274,8 +281,10 @@ describe("AdminMaterialsPage", () => {
     await screen.findByRole("heading", { name: "Teaching materials" });
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Pendulum");
     await user.type(screen.getByRole("textbox", { name: "Description" }), "A swinging mass.");
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Category" }), "physics");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Subcategory" }), "mechanics");
+    await user.click(await screen.findByRole("combobox", { name: "Category" }));
+    await user.click(await screen.findByRole("option", { name: "Physics" }));
+    await user.click(await screen.findByRole("combobox", { name: "Subcategory" }));
+    await user.click(await screen.findByRole("option", { name: "Mechanics" }));
     await user.upload(
       screen.getByLabelText("Bundle zip"),
       new File(["bundle"], "pendulum.zip", { type: "application/zip" }),
@@ -313,7 +322,8 @@ describe("AdminMaterialsPage", () => {
     const user = userEvent.setup();
     render(<AdminMaterialsPage />);
     await user.click(await screen.findByRole("button", { name: /^Free kick/ }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "published");
+    await user.click(screen.getByRole("combobox", { name: "Status" }));
+    await user.click(screen.getByRole("option", { name: "Published" }));
     await user.click(screen.getByRole("button", { name: "Save material" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Material saved.");

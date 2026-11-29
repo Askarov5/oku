@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, fieldClass } from "@oku/ui";
+import { Button, Select, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useId } from "react";
 import { CatalogFields } from "@/components/catalog-fields";
@@ -88,42 +88,32 @@ export const LibraryFilters = ({
         }`}
       >
         <FilterField id={languageId} label="Language">
-          <select
+          <Select
             id={languageId}
-            className={controlClass}
+            className="mt-1"
             value={query.language}
-            onChange={(event) =>
+            options={LANGUAGE_OPTIONS}
+            onChange={(language) =>
               onChange({
                 ...query,
-                language: event.target.value as ShelfLanguage,
+                language: language as ShelfLanguage,
               })
             }
-          >
-            {LANGUAGE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
         </FilterField>
         <FilterField id={statusId} label="Status">
-          <select
+          <Select
             id={statusId}
-            className={controlClass}
+            className="mt-1"
             value={query.status}
-            onChange={(event) =>
+            options={STATUS_OPTIONS}
+            onChange={(status) =>
               onChange({
                 ...query,
-                status: event.target.value as ShelfStatus,
+                status: status as ShelfStatus,
               })
             }
-          >
-            {STATUS_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
         </FilterField>
         <CatalogFields
           categories={categories}
@@ -133,24 +123,24 @@ export const LibraryFilters = ({
         />
         {grades.length > 0 ? (
           <FilterField id={gradeId} label="Grade">
-            <select
+            <Select
               id={gradeId}
-              className={controlClass}
+              className="mt-1"
               value={query.grade === null ? "" : String(query.grade)}
-              onChange={(event) =>
+              options={[
+                { value: "", label: "All" },
+                ...grades.map((grade) => ({
+                  value: String(grade),
+                  label: String(grade),
+                })),
+              ]}
+              onChange={(next) =>
                 onChange({
                   ...query,
-                  grade: event.target.value === "" ? null : Number(event.target.value),
+                  grade: next === "" ? null : Number(next),
                 })
               }
-            >
-              <option value="">All</option>
-              {grades.map((grade) => (
-                <option key={grade} value={grade}>
-                  {grade}
-                </option>
-              ))}
-            </select>
+            />
           </FilterField>
         ) : null}
       </div>

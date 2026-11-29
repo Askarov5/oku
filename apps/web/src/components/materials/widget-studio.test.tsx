@@ -2,10 +2,17 @@
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { WidgetStudio } from "./widget-studio";
 
 import "@testing-library/jest-dom/vitest";
+
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = () => false;
+  HTMLElement.prototype.setPointerCapture = () => undefined;
+  HTMLElement.prototype.releasePointerCapture = () => undefined;
+  Element.prototype.scrollIntoView = () => undefined;
+});
 
 const models = {
   options: [
@@ -315,8 +322,10 @@ describe("WidgetStudio", () => {
       expect(screen.getByRole("button", { name: "Generate widget" })).toBeEnabled();
     });
     await user.click(screen.getByRole("button", { name: "Generate widget" }));
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Category" }), "physics");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Subcategory" }), "mechanics");
+    await user.click(await screen.findByRole("combobox", { name: "Category" }));
+    await user.click(await screen.findByRole("option", { name: "Physics" }));
+    await user.click(await screen.findByRole("combobox", { name: "Subcategory" }));
+    await user.click(await screen.findByRole("option", { name: "Mechanics" }));
     await user.click(await screen.findByRole("button", { name: "Publish" }));
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Widget published.");

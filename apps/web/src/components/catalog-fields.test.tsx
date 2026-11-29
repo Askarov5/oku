@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Category } from "@/lib/catalog";
 import { CatalogFields, type CatalogFieldsValue } from "./catalog-fields";
 
@@ -22,6 +22,13 @@ const categories: Category[] = [
     subcategories: [{ id: "botany", name: "Botany" }],
   },
 ];
+
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = () => false;
+  HTMLElement.prototype.setPointerCapture = () => undefined;
+  HTMLElement.prototype.releasePointerCapture = () => undefined;
+  Element.prototype.scrollIntoView = () => undefined;
+});
 
 afterEach(() => {
   cleanup();
@@ -59,22 +66,32 @@ describe("CatalogFields", () => {
   it("clears the subcategory when the category changes", async () => {
     const user = userEvent.setup();
     render(<Harness required />);
-    expect(screen.getByRole("combobox", { name: "Subcategory" })).toHaveValue("mechanics");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "biology");
-    expect(screen.getByRole("combobox", { name: "Subcategory" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Subcategory" })).toHaveTextContent(
+      "Mechanics",
+    );
+    await user.click(screen.getByRole("combobox", { name: "Category" }));
+    await user.click(screen.getByRole("option", { name: "Biology" }));
+    expect(screen.getByRole("combobox", { name: "Subcategory" })).toHaveTextContent(
+      "Choose a division",
+    );
   });
 
-  it("omits the empty category option when the subject is required", () => {
+  it("omits the empty category option when the subject is required", async () => {
+    const user = userEvent.setup();
     render(<Harness required emptyLabel="All" />);
-    const category = screen.getByRole("combobox", { name: "Category" });
-    expect(within(category).queryByRole("option", { name: "All" })).not.toBeInTheDocument();
-    expect(within(category).getByRole("option", { name: "Physics" })).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Category" }));
+    expect(screen.queryByRole("option", { name: "All" })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Physics" })).toBeInTheDocument();
   });
 
-  it("offers a new division only when that is allowed", () => {
+  it("offers a new division only when that is allowed", async () => {
+    const user = userEvent.setup();
     const { rerender } = render(<Harness />);
+    await user.click(screen.getByRole("combobox", { name: "Subcategory" }));
     expect(screen.queryByRole("option", { name: "Add a division…" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
     rerender(<Harness allowNewSubcategory />);
+    await user.click(screen.getByRole("combobox", { name: "Subcategory" }));
     expect(screen.getByRole("option", { name: "Add a division…" })).toBeInTheDocument();
   });
 });

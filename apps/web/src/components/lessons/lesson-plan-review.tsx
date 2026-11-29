@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Checkbox,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronUpIcon,
@@ -424,15 +425,11 @@ export const LessonPlanReview = ({
 
         <div className="mt-4 flex flex-col gap-4 border-y border-[var(--border-hairline)] py-4">
           <div className="flex flex-col gap-2">
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={workspace.deliverables.slides}
-                onChange={() => onToggleDeliverable("slides")}
-                className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
-              />
-              Slides
-            </label>
+            <Checkbox
+              checked={workspace.deliverables.slides}
+              label="Slides"
+              onChange={() => onToggleDeliverable("slides")}
+            />
             {workspace.deliverables.slides ? (
               <label className="ml-9 flex items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
                 <span>Teaching slides</span>
@@ -461,15 +458,11 @@ export const LessonPlanReview = ({
           </div>
 
           <div className="flex flex-col gap-2">
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={workspace.deliverables.kahootTest}
-                onChange={() => onToggleDeliverable("kahootTest")}
-                className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
-              />
-              Quiz
-            </label>
+            <Checkbox
+              checked={workspace.deliverables.kahootTest}
+              label="Quiz"
+              onChange={() => onToggleDeliverable("kahootTest")}
+            />
             {workspace.deliverables.kahootTest ? (
               <label className="ml-9 flex items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
                 <span>Quiz questions</span>
@@ -498,15 +491,11 @@ export const LessonPlanReview = ({
           </div>
 
           <div className="flex flex-col gap-2">
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={workspace.deliverables.homework}
-                onChange={() => onToggleDeliverable("homework")}
-                className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
-              />
-              Homework
-            </label>
+            <Checkbox
+              checked={workspace.deliverables.homework}
+              label="Homework"
+              onChange={() => onToggleDeliverable("homework")}
+            />
             {workspace.deliverables.homework ? (
               <label className="ml-9 flex items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
                 <span>Practice items</span>
