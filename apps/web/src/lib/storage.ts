@@ -3,7 +3,10 @@ import path from "node:path";
 import { uploadObject as uploadR2Object } from "./r2";
 
 const localRoot = (): string =>
-  path.resolve(process.cwd(), process.env.LOCAL_STORAGE_DIR ?? "../../.r2-local");
+  path.resolve(
+    /* turbopackIgnore: true */ process.cwd(),
+    process.env.LOCAL_STORAGE_DIR ?? "../../.r2-local",
+  );
 
 const isLocalStorage = (): boolean =>
   (process.env.STORAGE_DRIVER ?? "local") === "local";
@@ -17,7 +20,7 @@ export const uploadObject = async (input: {
     return uploadR2Object(input);
   }
 
-  const fullPath = path.join(localRoot(), input.key);
+  const fullPath = path.join(/* turbopackIgnore: true */ localRoot(), input.key);
   await mkdir(path.dirname(fullPath), { recursive: true });
   await writeFile(fullPath, input.body);
   return `/api/media/${input.key}`;
@@ -25,7 +28,9 @@ export const uploadObject = async (input: {
 
 export const readLocalObject = async (key: string): Promise<Buffer | null> => {
   try {
-    return await readFile(path.join(localRoot(), key));
+    return await readFile(
+      path.join(/* turbopackIgnore: true */ localRoot(), key),
+    );
   } catch {
     return null;
   }
@@ -36,6 +41,6 @@ export const deletePrefix = async (prefix: string): Promise<void> => {
   if (!isLocalStorage()) {
     return;
   }
-  const fullPath = path.join(localRoot(), prefix);
+  const fullPath = path.join(/* turbopackIgnore: true */ localRoot(), prefix);
   await rm(fullPath, { recursive: true, force: true });
 };
