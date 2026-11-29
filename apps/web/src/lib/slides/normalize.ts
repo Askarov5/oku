@@ -108,9 +108,14 @@ const normalizeColumn = (
   };
 };
 
-/** Teacher-authored slide ids from blank/upload before `source` existed. */
+/**
+ * Teacher-authored slide ids from blank/upload before `source` existed.
+ * Generated slides use short ids (`slide-1`); teacher blanks use `slide-${Date.now()}`.
+ */
 export const isLegacyTeacherSlideId = (id: string): boolean =>
-  id.startsWith("slide-up-") || /^slide-\d/.test(id);
+  id.startsWith("slide-up-") ||
+  id.startsWith("slide-asset-") ||
+  /^slide-\d{10,}$/.test(id);
 
 export const resolveSlideSource = (
   raw: Record<string, unknown>,

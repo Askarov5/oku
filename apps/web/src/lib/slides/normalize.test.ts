@@ -2,10 +2,24 @@ import { describe, expect, it } from "vitest";
 import {
   buildFigureAllowlist,
   isLegacySlidePayload,
+  isLegacyTeacherSlideId,
   normalizeDeck,
   normalizeSlide,
   slideLabel,
 } from "./normalize";
+
+describe("isLegacyTeacherSlideId", () => {
+  it("treats short slide-N ids as generated, not teacher", () => {
+    expect(isLegacyTeacherSlideId("slide-1")).toBe(false);
+    expect(isLegacyTeacherSlideId("slide-10")).toBe(false);
+  });
+
+  it("treats blank/upload ids as teacher", () => {
+    expect(isLegacyTeacherSlideId("slide-1732890123456")).toBe(true);
+    expect(isLegacyTeacherSlideId("slide-up-abc")).toBe(true);
+    expect(isLegacyTeacherSlideId("slide-asset-1")).toBe(true);
+  });
+});
 
 describe("normalizeSlide legacy mapping", () => {
   it("maps concept bullets to concept layout", () => {

@@ -60,10 +60,11 @@ export const countTeacherSlides = (
     if (slide.source === "teacher") return true;
     if (slide.source === "generated") return false;
     const id = slide.id ?? "";
+    // Match isLegacyTeacherSlideId: short slide-N ids are generated, not teacher.
     return (
       id.startsWith("slide-up-") ||
       id.startsWith("slide-asset-") ||
-      /^slide-\d/.test(id)
+      /^slide-\d{10,}$/.test(id)
     );
   }).length;
 

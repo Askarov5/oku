@@ -2,7 +2,7 @@
 
 import { Button, Notice, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminDialog } from "@/components/admin-dialog";
 import {
   LESSON_MODELS_ENDPOINT,
@@ -124,11 +124,19 @@ export const LessonGenerateDialog = ({
         : null,
     );
 
+  // Re-init only when the dialog mode or lesson changes — not on every
+  // workspace object refresh (autosave/poll), which would wipe the counts.
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const workspaceId = workspace?.id ?? null;
   useEffect(() => {
-    if (mode === "regenerate-materials" && workspace) {
-      setMaterialsOptions(defaultMaterialsRegenerateOptions(workspace));
+    const current = workspaceRef.current;
+    if (mode === "regenerate-materials" && current) {
+      setMaterialsOptions(defaultMaterialsRegenerateOptions(current));
+      return;
     }
-  }, [mode, workspace]);
+    setMaterialsOptions(null);
+  }, [mode, workspaceId]);
 
   useEffect(() => {
     let cancelled = false;

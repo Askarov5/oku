@@ -162,9 +162,13 @@ def _is_teacher_slide(slide: dict[str, Any]) -> bool:
     if source == "generated":
         return False
     sid = str(slide.get("id") or "")
-    return sid.startswith("slide-up-") or sid.startswith("slide-asset-") or (
-        sid.startswith("slide-") and len(sid) > 6 and sid[6:7].isdigit()
-    )
+    # Generated decks use short ids (slide-1). Teacher blanks use slide-<Date.now()>.
+    if sid.startswith("slide-up-") or sid.startswith("slide-asset-"):
+        return True
+    if sid.startswith("slide-"):
+        suffix = sid[6:]
+        return suffix.isdigit() and len(suffix) >= 10
+    return False
 
 
 def merge_slides_preserving_teacher(

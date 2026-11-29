@@ -123,8 +123,8 @@ export const MarkdownDocument = ({
   components,
   compact = false,
   headingLevel = 2,
-}: MarkdownViewProps): ReactElement => (
-  <div className={compact ? undefined : "[&_.katex-display]:my-4 [&_.katex-display]:overflow-x-auto"}>
+}: MarkdownViewProps): ReactElement => {
+  const body = (
     <Markdown
       remarkPlugins={REMARK_PLUGINS}
       rehypePlugins={REHYPE_PLUGINS}
@@ -138,5 +138,14 @@ export const MarkdownDocument = ({
     >
       {markdown}
     </Markdown>
-  </div>
-);
+  );
+  // Compact mode is used inside <p>/<h*> (slide kickers/titles); a <div> would hydrate-break.
+  if (compact) {
+    return <>{body}</>;
+  }
+  return (
+    <div className="[&_.katex-display]:my-4 [&_.katex-display]:overflow-x-auto">
+      {body}
+    </div>
+  );
+};

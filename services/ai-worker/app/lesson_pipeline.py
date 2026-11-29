@@ -167,18 +167,38 @@ class LessonPipeline:
                 grounding, plan_blocks, prompt_deliverables, share_code
             )
 
-        payload, model = generate_validated(
-            prompt=materials_prompt(
-                grounding,
-                plan_blocks,
-                prompt_deliverables,
-                share_code,
-                instruction=instruction,
-            ),
-            model_cls=LessonMaterialsPayload,
-            saved_model=saved_model,
-            mock_factory=factory,
+        base_prompt = materials_prompt(
+            grounding,
+            plan_blocks,
+            prompt_deliverables,
+            share_code,
+            instruction=instruction,
         )
+        # Quiz generation rejects short arrays; slides used to only truncate,
+        # so a model that echoed the old deck length left regenerate stuck.
+        payload: LessonMaterialsPayload | None = None
+        model = ""
+        for attempt in range(2):
+            attempt_prompt = base_prompt
+            if attempt > 0 and rebuild_slides:
+                attempt_prompt = (
+                    f"{base_prompt}\n\nPrevious answer had the wrong slide count. "
+                    f"Return a slides array with exactly {slide_count} items."
+                )
+            payload, model = generate_validated(
+                prompt=attempt_prompt,
+                model_cls=LessonMaterialsPayload,
+                saved_model=saved_model,
+                mock_factory=factory,
+            )
+            if not rebuild_slides or len(payload.slides) >= slide_count:
+                break
+            logger.warning(
+                "materials under-delivered slides (%s < %s); retrying",
+                len(payload.slides),
+                slide_count,
+            )
+        assert payload is not None
 
         existing_slides = list(lesson.get("slides") or [])
         slides_out: list[dict[str, Any]] | None = None
@@ -204,6 +224,12 @@ class LessonPipeline:
                 if replace_teacher or not existing_slides
                 else [],
             )
+            if len([s for s in generated if not str(s.get("id", "")).startswith("slide-asset-")]) < slide_count:
+                logger.warning(
+                    "normalized deck still short (%s < %s) after retry",
+                    len(generated),
+                    slide_count,
+                )
             slides_out = lesson_db.merge_slides_preserving_teacher(
                 existing_slides,
                 generated,
