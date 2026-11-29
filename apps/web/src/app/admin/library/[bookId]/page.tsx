@@ -4,7 +4,7 @@ import { Notice } from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
 import { useParams } from "next/navigation";
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AdminGate } from "@/components/admin-gate";
 import { BookDetailHeader } from "@/components/book-detail-header";
@@ -42,12 +42,23 @@ const BookDetailPage = (): ReactElement => {
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [reviewSpecials, setReviewSpecials] = useState(false);
   const [editContents, setEditContents] = useState(false);
+  const specialsOpenedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (data && data.book.bodyConversionQueued === false) {
-      setReviewSpecials(true);
-    }
+    const bookId = data?.book.id;
+    if (!bookId || data.book.bodyConversionQueued !== false) return;
+    if (specialsOpenedFor.current === bookId) return;
+    specialsOpenedFor.current = bookId;
+    setReviewSpecials(true);
   }, [data?.book.id, data?.book.bodyConversionQueued]);
+
+  useLayoutEffect(() => {
+    return () => {
+      setReviewSpecials(false);
+      setEditContents(false);
+      setConfirmPublish(false);
+    };
+  }, []);
 
   const retryPage = useCallback(async (pageNumber: number): Promise<void> => {
     setBusy(true);
@@ -250,4 +261,10 @@ const BookDetailPage = (): ReactElement => {
   );
 };
 
-export default BookDetailPage;
+const BookDetailRoute = (): ReactElement => (
+  <Suspense fallback={<LibraryLoadState loadingLabel="Loading book…" />}>
+    <BookDetailPage />
+  </Suspense>
+);
+
+export default BookDetailRoute;

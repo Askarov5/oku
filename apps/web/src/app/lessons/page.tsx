@@ -8,8 +8,8 @@ import {
 } from "@oku/ui";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { KeyboardEvent, ReactElement } from "react";
-import { Suspense, useEffect, useRef } from "react";
+import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+import { Activity, Suspense, useEffect, useRef, useState } from "react";
 import { AccountAuthForm } from "@/components/lessons/account-auth-form";
 import {
   LessonAccessControls,
@@ -45,6 +45,28 @@ import { useStudioWorkspace } from "@/lib/use-studio-workspace";
 const stageLoading = (): ReactElement => (
   <p className="text-sm text-[var(--text-secondary)]">Loading…</p>
 );
+
+/** Mounts children on the first visit, then hides them without unmounting. */
+const VisitedActivity = ({
+  active,
+  name,
+  children,
+}: {
+  active: boolean;
+  name: string;
+  children: ReactNode;
+}): ReactElement | null => {
+  const [visited, setVisited] = useState(false);
+  if (active && !visited) {
+    setVisited(true);
+  }
+  if (!visited) return null;
+  return (
+    <Activity mode={active ? "visible" : "hidden"} name={name}>
+      {children}
+    </Activity>
+  );
+};
 
 const LessonSetupView = dynamic(
   () =>
@@ -460,6 +482,11 @@ const LessonStudioContent = (): ReactElement => {
     currentStage === "studio" &&
     hasStudioMaterials;
 
+  const displayPlan = !showSetup && showPlanReview;
+  const displayPreview = !showSetup && !showPlanReview && showPreview;
+  const displayStudio =
+    !showSetup && !showPlanReview && !showPreview && showStudio;
+
   const studioTabItems: SegmentedTabItem[] = activeWorkspace
     ? [
         {
@@ -571,8 +598,14 @@ const LessonStudioContent = (): ReactElement => {
             onGeneratePlan={() => setGenerateDialog("plan")}
           />
         </div>
-      ) : showPlanReview && activeWorkspace ? (
-        <div key={`stage-plan-${activeWorkspace.id}`} className="oku-stage-enter">
+      ) : null}
+      {activeWorkspace ? (
+        <VisitedActivity
+          key={`plan-${activeWorkspace.id}`}
+          active={displayPlan}
+          name="plan-review"
+        >
+        <div className="oku-stage-enter">
           <LessonPlanReview
             workspace={activeWorkspace}
             generatingPlan={
@@ -592,7 +625,9 @@ const LessonStudioContent = (): ReactElement => {
             onGenerateMaterials={() => setGenerateDialog("materials")}
           />
         </div>
-      ) : showPreview && activeWorkspace ? (
+        </VisitedActivity>
+      ) : null}
+      {displayPreview && activeWorkspace ? (
         <div key={`stage-preview-${activeWorkspace.id}`} className="oku-stage-enter">
           <LessonPreviewView
             workspace={activeWorkspace}
@@ -606,8 +641,14 @@ const LessonStudioContent = (): ReactElement => {
             }
           />
         </div>
-      ) : showStudio && activeWorkspace ? (
-        <div key={`stage-studio-${activeWorkspace.id}`} className="oku-stage-enter">
+      ) : null}
+      {activeWorkspace ? (
+        <VisitedActivity
+          key={`studio-${activeWorkspace.id}`}
+          active={displayStudio}
+          name="studio"
+        >
+        <div className="oku-stage-enter">
           <StudioHeader
             workspace={activeWorkspace}
             generatingPlan={generatingPlan}
@@ -653,7 +694,10 @@ const LessonStudioContent = (): ReactElement => {
               <LessonBookPanel lessonId={activeWorkspace.id} />
             ) : null}
 
-            {studioTab === "slides" && activeWorkspace.slides.length > 0 ? (
+            <VisitedActivity
+              active={studioTab === "slides" && activeWorkspace.slides.length > 0}
+              name="studio-slides"
+            >
               <LessonSlidesPanel
                 slides={activeWorkspace.slides}
                 lessonId={activeWorkspace.id}
@@ -680,7 +724,7 @@ const LessonStudioContent = (): ReactElement => {
                 }
                 onStartTeaching={openPresenter}
               />
-            ) : null}
+            </VisitedActivity>
 
             {studioTab === "plan" ? (
               <LessonStudioPlanPanel
@@ -748,6 +792,7 @@ const LessonStudioContent = (): ReactElement => {
             />
           ) : null}
         </div>
+        </VisitedActivity>
       ) : null}
       {generateDialog ? (
         <LessonGenerateDialog

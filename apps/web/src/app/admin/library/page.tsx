@@ -363,6 +363,7 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
   const [books, setBooks] = useState<LibraryBook[]>(catalog.books);
   const [categories, setCategories] = useState<Category[]>(catalog.categories);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [formEpoch, setFormEpoch] = useState(0);
   const [busy, setBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<LibraryBook | null>(null);
@@ -416,6 +417,15 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    return () => {
+      setEditingId(null);
+      setPendingDelete(null);
+      setDeleteError(null);
+      setFormEpoch((epoch) => epoch + 1);
     };
   }, []);
 
@@ -731,7 +741,7 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
         {/* Side column: the book form, then the setting that decides how uploads are read. */}
         <div className="grid gap-6">
           <BookForm
-            key={editing?.id ?? "upload"}
+            key={`${formEpoch}:${editing?.id ?? "upload"}`}
             mode={editing ? "edit" : "upload"}
             categories={categories}
             initial={editing ? bookFormInitial(editing) : EMPTY_BOOK_FORM}

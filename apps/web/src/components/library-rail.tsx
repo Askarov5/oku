@@ -5,7 +5,7 @@ import { Button, PencilIcon } from "@oku/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { FormEvent, ReactElement, RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   findPage,
@@ -192,6 +192,12 @@ export const LibraryRail = (): ReactElement => {
   const activeRow = useRef<HTMLAnchorElement | null>(null);
   const pageCount = data?.pages.length ?? 0;
   const [contentsOpen, setContentsOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    return () => {
+      setContentsOpen(false);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     activeRow.current?.scrollIntoView({ block: "nearest" });

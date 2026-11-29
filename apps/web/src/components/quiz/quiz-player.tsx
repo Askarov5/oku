@@ -1,7 +1,13 @@
 "use client";
 
 import { Button } from "@oku/ui";
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 import {
   buildReveal,
   mergeQuizConfig,
@@ -125,22 +131,6 @@ export const QuizPlayer = ({
     setStartedAt(Date.now());
   }, [question?.id]);
 
-  useEffect(() => {
-    if (!config.timed || phase !== "question" || !question) return undefined;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          void lockCurrent(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, question?.id, config.timed]);
-
   const elapsed = (): number =>
     Math.max(0, Math.round((Date.now() - startedAt) / 1000));
 
@@ -225,6 +215,30 @@ export const QuizPlayer = ({
     setPhase("done");
     onComplete(result);
   };
+
+  const submitOnTimeout = useEffectEvent((): void => {
+    void lockCurrent(true);
+  });
+
+  const timed = config.timed;
+  const questionId = question?.id;
+  const timeLimitSec = question?.timeLimitSec;
+
+  useEffect(() => {
+    if (!timed || phase !== "question" || timeLimitSec == null) return undefined;
+    let remaining = timeLimitSec;
+    const timer = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining > 0) {
+        setSecondsLeft(remaining);
+        return;
+      }
+      window.clearInterval(timer);
+      setSecondsLeft(0);
+      submitOnTimeout();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [timed, phase, questionId, timeLimitSec]);
 
   if (!question) {
     return (

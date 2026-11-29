@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { UnitBlock } from "@oku/shared-types";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { AdminGate } from "@/components/admin-gate";
 import { LibraryBackLink } from "@/components/library-back-link";
 import { LibraryLoadState } from "@/components/library-load-state";
@@ -256,4 +256,10 @@ const UnitRoute = (): ReactElement => {
   );
 };
 
-export default UnitRoute;
+const UnitPage = (): ReactElement => (
+  <Suspense fallback={<LibraryLoadState loadingLabel="Loading unit…" />}>
+    <UnitRoute />
+  </Suspense>
+);
+
+export default UnitPage;

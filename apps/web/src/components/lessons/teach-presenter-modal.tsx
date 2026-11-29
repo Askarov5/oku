@@ -7,7 +7,7 @@ import {
   CloseIcon,
 } from "@oku/ui";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ClockIcon } from "@/components/lessons/lesson-icons";
 import { QuizLaunchSurface } from "@/components/lessons/quiz-launch-surface";
 import { SlideStage } from "@/components/slides";
@@ -120,27 +120,28 @@ export const TeachPresenterModal = ({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") {
-        if (mode === "quiz") {
-          setMode("slides");
-          return;
-        }
-        onClose();
+  const onPresenterKey = useEffectEvent((event: KeyboardEvent): void => {
+    if (event.key === "Escape") {
+      if (mode === "quiz") {
+        setMode("slides");
         return;
       }
-      if (mode === "quiz") return;
-      if (event.key === "ArrowRight") {
-        setIndex((prev) => Math.min(slides.length - 1, prev + 1));
-      } else if (event.key === "ArrowLeft") {
-        setIndex((prev) => Math.max(0, prev - 1));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, slides.length, onClose, mode]);
+      onClose();
+      return;
+    }
+    if (mode === "quiz") return;
+    if (event.key === "ArrowRight") {
+      setIndex((prev) => Math.min(slides.length - 1, prev + 1));
+    } else if (event.key === "ArrowLeft") {
+      setIndex((prev) => Math.max(0, prev - 1));
+    }
+  });
+
+  useEffect(() => {
+    if (!open) return undefined;
+    window.addEventListener("keydown", onPresenterKey);
+    return () => window.removeEventListener("keydown", onPresenterKey);
+  }, [open]);
 
   if (!open || slides.length === 0) {
     return null;
