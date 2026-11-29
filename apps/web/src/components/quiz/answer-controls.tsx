@@ -48,6 +48,7 @@ export const MultipleChoiceControl = ({
           <button
             key={choice.id}
             type="button"
+            data-testid={`quiz-choice-${choice.id}`}
             disabled={locked}
             className={`${baseChoice} ${CHOICE_BUTTON_CLASS[shape]} ${
               isSelected ? "ring-2 ring-[var(--text-primary)] ring-offset-2" : ""
@@ -98,6 +99,7 @@ export const TrueFalseControl = ({
         <button
           key={String(option.value)}
           type="button"
+          data-testid={`quiz-choice-${option.value ? "true" : "false"}`}
           disabled={locked}
           className={`${baseChoice} ${CHOICE_BUTTON_CLASS[option.shape]} ${
             selected === option.value
@@ -150,6 +152,7 @@ export const CheckboxesControl = ({
           >
             <input
               type="checkbox"
+              data-testid={`quiz-choice-${choice.id}`}
               className="size-4 accent-[var(--accent-secondary)]"
               checked={checked}
               disabled={locked}
@@ -191,6 +194,7 @@ export const NumericRangeControl = ({
       <input
         type="text"
         inputMode="decimal"
+        data-testid="quiz-numeric"
         disabled={locked}
         value={value}
         aria-label="Numeric answer"
@@ -425,6 +429,7 @@ export const OrderingControl = ({
         return (
           <li
             key={id}
+            data-testid={`quiz-order-${id}`}
             className="flex min-h-[44px] items-center gap-2 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2"
           >
             <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">

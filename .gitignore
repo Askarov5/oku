@@ -15,6 +15,10 @@ venv
 .DS_Store
 coverage
 *.log
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
 .r2-local
 tmp
 .tmp

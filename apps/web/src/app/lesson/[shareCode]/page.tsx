@@ -96,6 +96,7 @@ const PublicLessonPage = (): ReactElement => {
           {lesson.questions.length > 0 ? (
             <Link
               href={`/play/${lesson.shareCode}`}
+              data-testid="lesson-take-quiz"
               className={buttonClasses({ variant: "secondary", size: "sm" })}
             >
               Take the quiz

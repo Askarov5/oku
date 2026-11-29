@@ -173,7 +173,7 @@ export const AdminGate = (props: AdminGateProps): ReactElement => {
             required
           />
           {error ? <Notice tone="error">{error}</Notice> : null}
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" data-testid="admin-token-submit" disabled={submitting}>
             {submitting ? "Checking…" : "Continue"}
           </Button>
         </form>

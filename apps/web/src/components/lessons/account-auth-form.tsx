@@ -152,7 +152,7 @@ export const AccountAuthForm = ({
         {error ? (
           <p className="text-sm font-medium text-[var(--status-failed)]">{error}</p>
         ) : null}
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" data-testid="auth-submit" disabled={busy}>
           {busy ? "Working…" : mode === "login" ? "Sign in" : "Create account"}
         </Button>
       </form>
