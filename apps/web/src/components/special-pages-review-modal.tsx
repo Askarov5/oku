@@ -16,11 +16,13 @@ import { Button, Notice, fieldClass } from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdminDialog } from "@/components/admin-dialog";
+import { AdminDialog } from "@oku/ui/dialog";
 import { RichText } from "@/components/rich-text";
 import {
+  DISCARD_WARNING,
   TocOutlineEditor,
   entriesFromRows,
+  outlineSignature,
   rowsFromEntries,
   type TocDraftRow,
 } from "@/components/toc-outline-editor";
@@ -84,13 +86,6 @@ const EMPTY_DRAFTS: TextDrafts = {
   appendix: "",
   answers: "",
 };
-
-const DISCARD_WARNING = "Close without saving? Unsaved edits will be lost.";
-
-const outlineSignature = (rows: TocDraftRow[]): string =>
-  rows
-    .map((row) => `${row.level}\t${row.title}\t${row.printedPage}`)
-    .join("\n");
 
 /** The textarea is the page's prose. Images and tables stay where they are. */
 const applyTextDraft = (

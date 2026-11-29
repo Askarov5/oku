@@ -1,12 +1,13 @@
 "use client";
 
-import { Button } from "@oku/ui";
+import { Button, HelpMark } from "@oku/ui";
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
-import { ChoiceShapeMark } from "@/components/lessons/lesson-icons";
-import { QrMatrix } from "@/components/lessons/qr-matrix";
+import { useId, useState } from "react";
+import { ShapeMark } from "@/components/quiz/shape-mark";
+import { SlideStage } from "@/components/slides";
 import type { LessonWorkspace } from "@/lib/lesson-studio";
+import { slideLabel } from "@/lib/slides";
 
 interface LessonPreviewViewProps {
   workspace: LessonWorkspace;
@@ -21,6 +22,7 @@ export const LessonPreviewView = ({
   onOpenStudio,
   toolbar,
 }: LessonPreviewViewProps): ReactElement => {
+  const previewHintId = useId();
   const [slideIndex, setSlideIndex] = useState(0);
   const slides = workspace.slides ?? [];
   const questions = workspace.questions ?? [];
@@ -44,9 +46,15 @@ export const LessonPreviewView = ({
         </button>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 sm:flex-1">
-            <h2 className="text-balance text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
-              {workspace.title}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-balance text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+                {workspace.title}
+              </h2>
+              <HelpMark label="Preview" tooltipId={previewHintId} align="start">
+                Check the slides, quiz, and homework here. Teaching studio is
+                where you edit them and present.
+              </HelpMark>
+            </div>
             <p className="mt-2 font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
               {slides.length} slides · {questions.length} questions ·{" "}
               {homework.length} homework
@@ -80,17 +88,22 @@ export const LessonPreviewView = ({
                     <button
                       type="button"
                       onClick={() => setSlideIndex(idx)}
-                      className={`flex min-h-11 w-full items-start gap-2.5 px-3 py-3 text-left text-sm ${
+                      className={`flex min-h-11 w-full flex-col gap-2 px-3 py-3 text-left text-sm ${
                         active
                           ? "bg-[var(--bg-hover)] font-semibold"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                       }`}
                     >
-                      <span className="w-5 shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums">
-                        {idx + 1}
-                      </span>
-                      <span className="line-clamp-2 leading-snug">
-                        {slide.title}
+                      <div className="pointer-events-none overflow-hidden rounded-[var(--rounded-xs)] border border-[var(--border-hairline)]">
+                        <SlideStage slide={slide} />
+                      </div>
+                      <span className="flex items-start gap-2">
+                        <span className="w-5 shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums">
+                          {idx + 1}
+                        </span>
+                        <span className="line-clamp-2 leading-snug">
+                          {slideLabel(slide)}
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -99,69 +112,11 @@ export const LessonPreviewView = ({
             </ol>
 
             {activeSlide ? (
-              <div className="order-1 flex flex-col border border-[var(--border-hairline)] border-t-4 border-t-[var(--accent-primary)] bg-[var(--bg-surface)] p-5 sm:p-8 lg:order-2">
-                <p className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
+              <div className="order-1 overflow-hidden border border-[var(--border-hairline)] border-t-4 border-t-[var(--accent-primary)] bg-[var(--bg-surface)] lg:order-2">
+                <p className="border-b border-[var(--border-hairline)] px-4 py-3 font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
                   Slide {safeIndex + 1} of {slides.length}
                 </p>
-
-                {activeSlide.kind === "quiz_launch" ? (
-                  <div className="my-auto grid items-center gap-6 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                    <div>
-                      <h4 className="text-2xl font-bold tracking-[-0.02em]">
-                        {activeSlide.title}
-                      </h4>
-                      <ul className="mt-4 space-y-2 text-base leading-7">
-                        {(activeSlide.bullets ?? [])
-                          .filter((line) => line.trim().length > 0)
-                          .map((line, i) => (
-                            <li key={i} className="flex items-baseline gap-2.5">
-                              <span className="font-[family-name:var(--font-mono)] text-xs text-[var(--accent-ink)]">
-                                —
-                              </span>
-                              <span>{line}</span>
-                            </li>
-                          ))}
-                      </ul>
-                      <code className="mt-5 inline-block rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-[family-name:var(--font-mono)] text-sm font-semibold">
-                        {sharePath}
-                      </code>
-                    </div>
-                    <QrMatrix value={sharePath} sizeClass="size-36" />
-                  </div>
-                ) : (
-                  <div className="my-auto py-4">
-                    <h4 className="text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
-                      {activeSlide.title}
-                    </h4>
-                    {activeSlide.imageUrl ? (
-                      <figure className="mt-5">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={activeSlide.imageUrl}
-                          alt={activeSlide.imageCaption ?? activeSlide.title}
-                          className="max-h-52 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] object-contain"
-                        />
-                      </figure>
-                    ) : null}
-                    <ul className="mt-5 max-w-[65ch] space-y-3 text-base leading-7">
-                      {(activeSlide.bullets ?? [])
-                        .filter((point) => point.trim().length > 0)
-                        .map((point, idx) => (
-                          <li key={idx} className="flex items-baseline gap-3">
-                            <span className="font-[family-name:var(--font-mono)] text-sm font-semibold text-[var(--accent-ink)]">
-                              {idx + 1}.
-                            </span>
-                            <span>{point}</span>
-                          </li>
-                        ))}
-                    </ul>
-                    {activeSlide.formulaOrCallout ? (
-                      <p className="mt-5 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-3 font-[family-name:var(--font-mono)] text-sm">
-                        {activeSlide.formulaOrCallout}
-                      </p>
-                    ) : null}
-                  </div>
-                )}
+                <SlideStage slide={activeSlide} />
               </div>
             ) : null}
           </div>
@@ -170,82 +125,46 @@ export const LessonPreviewView = ({
 
       {questions.length > 0 ? (
         <section aria-labelledby="preview-quiz-heading">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 id="preview-quiz-heading" className="text-lg font-semibold">
               Student quiz
             </h3>
-            <p className="text-sm text-[var(--text-secondary)]">
-              Student link{" "}
-              <Link
-                href={sharePath}
-                className="font-[family-name:var(--font-mono)] text-[var(--accent-ink)] underline-offset-2 hover:underline"
-              >
-                {sharePath}
-              </Link>
-            </p>
+            <Link
+              href={sharePath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-[family-name:var(--font-mono)] text-sm text-[var(--accent-ink)] underline"
+            >
+              {sharePath}
+            </Link>
           </div>
-          <ol className="mt-4 divide-y divide-[var(--border-hairline)] rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-            {questions.map((question, idx) => {
-              const choices =
-                question.kind === "multiple_choice" ||
-                question.kind === "checkboxes"
-                  ? (question.choices ?? [])
-                  : [];
-              return (
-                <li key={question.id} className="p-5">
-                  <p className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
-                    Q{idx + 1} · {question.kind} · {question.timeLimitSec}s ·{" "}
-                    {question.points} pts
-                  </p>
-                  <p className="mt-1.5 text-base font-semibold leading-snug">
-                    {question.prompt}
-                  </p>
-                  {choices.length > 0 ? (
-                    <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {choices.map((choice) => {
-                        const isCorrect =
-                          question.kind === "multiple_choice"
-                            ? question.answer?.correctChoiceId === choice.id
-                            : question.kind === "checkboxes"
-                              ? (
-                                  question.answer?.correctChoiceIds ?? []
-                                ).includes(choice.id)
-                              : false;
-                        return (
-                          <li
-                            key={choice.id}
-                            className={`flex items-start gap-2.5 rounded-[var(--rounded-xs)] border px-3 py-2.5 text-sm ${
-                              isCorrect
-                                ? "border-[var(--accent-primary)] bg-[var(--bg-hover)]"
-                                : "border-[var(--border-hairline)]"
-                            }`}
-                          >
-                            {choice.shape ? (
-                              <ChoiceShapeMark
-                                shape={choice.shape}
-                                className="mt-0.5 size-4 shrink-0"
-                              />
-                            ) : null}
-                            <span>
-                              {choice.text}
-                              {isCorrect ? (
-                                <span className="ml-2 font-[family-name:var(--font-mono)] text-xs text-[var(--accent-ink)]">
-                                  correct
-                                </span>
-                              ) : null}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                      Key: {JSON.stringify(question.answer ?? null)}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
+          <ol className="mt-4 grid gap-3">
+            {questions.slice(0, 4).map((question, index) => (
+              <li
+                key={question.id}
+                className="rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3"
+              >
+                <p className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
+                  Q{index + 1}
+                </p>
+                <p className="mt-1 text-sm font-medium leading-6">
+                  {question.prompt}
+                </p>
+                {"choices" in question ? (
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {question.choices.slice(0, 4).map((choice) => (
+                      <li
+                        key={choice.id}
+                        className="inline-flex items-center gap-1.5 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] px-2 py-1 text-xs"
+                      >
+                        {choice.shape ? <ShapeMark shape={choice.shape} /> : null}
+                        {choice.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
           </ol>
         </section>
       ) : null}
@@ -255,41 +174,21 @@ export const LessonPreviewView = ({
           <h3 id="preview-homework-heading" className="text-lg font-semibold">
             Homework
           </h3>
-          <ol className="mt-4 divide-y divide-[var(--border-hairline)] rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-            {homework.map((item, idx) => (
-              <li key={item.id} className="p-5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h4 className="text-base font-semibold">
-                    {idx + 1}. {item.kind}
-                  </h4>
-                  <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
-                    {item.requireExplanation ? "explain · " : ""}
-                    {item.points} pts
-                  </span>
-                </div>
-                <p className="mt-2 text-sm leading-6">{item.prompt}</p>
-                {item.explanation ? (
-                  <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      Explanation:{" "}
-                    </span>
-                    {item.explanation}
-                  </p>
-                ) : null}
+          <ol className="mt-4 grid gap-2">
+            {homework.slice(0, 4).map((item, index) => (
+              <li
+                key={item.id}
+                className="rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-sm"
+              >
+                <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
+                  {index + 1}.
+                </span>{" "}
+                {item.prompt}
               </li>
             ))}
           </ol>
         </section>
       ) : null}
-
-      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-hairline)] pt-4">
-        <Button size="sm" onClick={onOpenStudio}>
-          Open teaching studio
-        </Button>
-        <Button variant="secondary" size="sm" onClick={onBackToPlan}>
-          Back to plan
-        </Button>
-      </div>
     </div>
   );
 };

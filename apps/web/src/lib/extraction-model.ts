@@ -32,6 +32,9 @@ export interface ExtractionModelResponse {
 
 export const EXTRACTION_MODEL_ENDPOINT = "/api/admin/settings/extraction-model";
 
+/** Teacher-readable model catalog for lesson generation (read-only). */
+export const LESSON_MODELS_ENDPOINT = "/api/lessons/models";
+
 /** Keys the server already holds. Empty means that provider is not offered. */
 export interface ProviderKeys {
   gemini: string;

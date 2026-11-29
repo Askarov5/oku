@@ -11,6 +11,7 @@ import {
   type LessonDeliverablesJson,
   type LessonGroundingJson,
   type LessonJob,
+  type LessonJobOptionsJson,
   type LessonPlanBlockJson,
   type LessonSlideJson,
   type QuizAnswerKeyJson,
@@ -19,14 +20,14 @@ import {
   type QuizQuestion,
   type QuizSpecJson,
 } from "@oku/db";
-import { and, asc, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { getDb } from "./db";
 import type {
   LessonAccess as LessonVisibility,
   LessonPlanBlock,
-  LessonSlide,
   LessonStage,
+  LessonListItem,
   LessonWorkspace,
   QuizLeaderboardEntry,
   StudioAttachment,
@@ -37,7 +38,13 @@ import {
   createPrebuiltSoccerLesson,
   gradeFromRatio,
   lessonHasMaterials,
+  type StudioFigure,
 } from "./lesson-studio";
+import {
+  isLegacySlidePayload,
+  normalizeSlide,
+  type TeachingSlide,
+} from "./slides";
 import {
   buildReveal,
   grade,
@@ -103,6 +110,7 @@ const questionRowToItem = (
       requireExplanation: question.requireExplanation,
       spec: question.spec as QuizSpecJson,
       answerKey: question.answerKey as QuizAnswerKeyJson,
+      source: question.source === "teacher" ? "teacher" : "generated",
     },
     { hideAnswers },
   );
@@ -252,6 +260,17 @@ export const bundleToWorkspace = (
     .filter((row) => row.placement === "homework")
     .map((row) => questionRowToItem(row, options?.hideAnswers));
 
+  const groundingFigures: StudioFigure[] = Array.isArray(
+    lesson.grounding?.figures,
+  )
+    ? (lesson.grounding.figures as StudioFigure[])
+    : [];
+
+  const rawSlides = Array.isArray(lesson.slides) ? lesson.slides : [];
+  const slides = rawSlides
+    .map((item) => normalizeSlide(item, { clampCopy: false }))
+    .filter((item): item is TeachingSlide => item !== null);
+
   return {
     id: lesson.id,
     shareCode: lesson.shareCode,
@@ -272,7 +291,8 @@ export const bundleToWorkspace = (
     stage: mapUiStage(lesson.stage),
     attachments: assets.map(assetToAttachment),
     planBlocks: lesson.planBlocks as LessonPlanBlock[],
-    slides: lesson.slides as LessonSlide[],
+    slides,
+    figures: groundingFigures,
     questions: liveQuestions,
     homework: homeworkQuestions,
     leaderboard: [...liveLeaderboard, ...sampleLeaderboard].sort(
@@ -280,6 +300,7 @@ export const bundleToWorkspace = (
     ),
     homeworkLeaderboard,
     updatedAt: lesson.updatedAt.toISOString(),
+    generationModel: lesson.generationModel ?? null,
     jobStatus: latestJob?.status ?? null,
     jobError: latestJob?.error ?? null,
     dbStage: lesson.stage,
@@ -288,20 +309,64 @@ export const bundleToWorkspace = (
 
 export const listTeacherLessons = async (
   teacherId: string,
-): Promise<LessonWorkspace[]> => {
+): Promise<LessonListItem[]> => {
   const db = getDb();
   const rows = await db
-    .select()
+    .select({
+      id: lessons.id,
+      title: lessons.title,
+      access: lessons.access,
+      isSample: lessons.isSample,
+      bookTitle: lessons.bookTitle,
+      amountOfLessons: lessons.amountOfLessons,
+      minutesPerLesson: lessons.minutesPerLesson,
+      stage: lessons.stage,
+      slideCount: sql<number>`coalesce(jsonb_array_length(${lessons.slides}), 0)`,
+      updatedAt: lessons.updatedAt,
+    })
     .from(lessons)
     .where(or(eq(lessons.teacherId, teacherId), eq(lessons.isSample, true)))
     .orderBy(desc(lessons.updatedAt));
 
-  const workspaces: LessonWorkspace[] = [];
-  for (const row of rows) {
-    const bundle = await loadLessonBundle(row.id);
-    if (bundle) workspaces.push(bundleToWorkspace(bundle));
+  const ids = rows.map((row) => row.id);
+  const counts =
+    ids.length === 0
+      ? []
+      : await db
+          .select({
+            lessonId: quizQuestions.lessonId,
+            placement: quizQuestions.placement,
+            total: sql<number>`count(*)::int`,
+          })
+          .from(quizQuestions)
+          .where(inArray(quizQuestions.lessonId, ids))
+          .groupBy(quizQuestions.lessonId, quizQuestions.placement);
+
+  const liveCount = new Map<string, number>();
+  const homeworkCount = new Map<string, number>();
+  for (const row of counts) {
+    const total = Number(row.total);
+    if (row.placement === "homework") {
+      homeworkCount.set(row.lessonId, total);
+    } else if (row.placement === "live") {
+      liveCount.set(row.lessonId, total);
+    }
   }
-  return workspaces;
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    access: row.access,
+    isSample: row.isSample,
+    bookTitle: row.bookTitle,
+    amountOfLessons: row.amountOfLessons,
+    minutesPerLesson: row.minutesPerLesson,
+    stage: row.stage,
+    slideCount: Number(row.slideCount),
+    questionCount: liveCount.get(row.id) ?? 0,
+    homeworkCount: homeworkCount.get(row.id) ?? 0,
+    updatedAt: row.updatedAt.toISOString(),
+  }));
 };
 
 export const teacherCanAccess = (
@@ -368,13 +433,27 @@ export const hasActiveJob = async (lessonId: string): Promise<boolean> => {
 export const enqueueLessonJob = async (
   lessonId: string,
   kind: "plan" | "materials",
+  options?: {
+    model?: string | null;
+    instruction?: string | null;
+    jobOptions?: LessonJobOptionsJson | null;
+  },
 ): Promise<void> => {
   const db = getDb();
   await db.insert(lessonJobs).values({
     lessonId,
     kind,
     status: "queued",
+    model: options?.model ?? null,
+    instruction: options?.instruction ?? null,
+    options: options?.jobOptions ?? null,
   });
+  if (options?.model) {
+    await db
+      .update(lessons)
+      .set({ generationModel: options.model, updatedAt: new Date() })
+      .where(eq(lessons.id, lessonId));
+  }
 };
 
 export const buildGrounding = (input: {
@@ -533,6 +612,7 @@ export const replaceQuestions = async (
         explanation: stored.explanation,
         timeLimitSec: stored.timeLimitSec,
         points: stored.points,
+        source: stored.source,
       };
     }),
   );
@@ -561,7 +641,11 @@ export const applyLessonPatch = async (
 
   if (body.title !== undefined) patch.title = body.title;
   if (body.planBlocks !== undefined) patch.planBlocks = body.planBlocks;
-  if (body.slides !== undefined) patch.slides = body.slides;
+  if (body.slides !== undefined) {
+    patch.slides = body.slides
+      .map((item) => normalizeSlide(item, { clampCopy: false }))
+      .filter((item): item is TeachingSlide => item !== null) as LessonSlideJson[];
+  }
   if (body.deliverables !== undefined) patch.deliverables = body.deliverables;
   if (body.creativeAngle !== undefined) patch.creativeAngle = body.creativeAngle;
   if (body.audience !== undefined) patch.audience = body.audience;
@@ -595,9 +679,20 @@ export const ensureSampleLesson = async (): Promise<void> => {
 
   if (existing.length > 0) {
     const lessonId = existing[0]!.id;
+    const [existingLesson] = await db
+      .select({ slides: lessons.slides })
+      .from(lessons)
+      .where(eq(lessons.id, lessonId))
+      .limit(1);
+    const needsSlideRefresh = isLegacySlidePayload(existingLesson?.slides ?? []);
+
     await db
       .update(lessons)
-      .set({ access: "public", updatedAt: new Date() })
+      .set({
+        access: "public",
+        updatedAt: new Date(),
+        ...(needsSlideRefresh ? { slides: sample.slides as LessonSlideJson[] } : {}),
+      })
       .where(eq(lessons.id, lessonId));
     const homeworkRows = await db
       .select({ id: quizQuestions.id })
@@ -614,7 +709,7 @@ export const ensureSampleLesson = async (): Promise<void> => {
       await db
         .update(lessons)
         .set({
-          slides: sample.slides,
+          slides: sample.slides as LessonSlideJson[],
           homework: [],
           planBlocks: sample.planBlocks,
           access: "public",

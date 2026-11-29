@@ -288,6 +288,11 @@ export const learningEventTypeEnum = pgEnum("learning_event_type", [
 
 export const quizPlacementEnum = pgEnum("quiz_placement", ["live", "homework"]);
 
+export const contentSourceEnum = pgEnum("content_source", [
+  "generated",
+  "teacher",
+]);
+
 export const quizItemKindEnum = pgEnum("quiz_item_kind", [
   "multiple_choice",
   "checkboxes",
@@ -309,6 +314,20 @@ export interface LessonDeliverablesJson {
   homeworkCount?: number;
 }
 
+export type ContentSource = "generated" | "teacher";
+
+/** Scope for a materials regenerate job. */
+export interface LessonJobOptionsJson {
+  rebuildSlides?: boolean;
+  rebuildQuiz?: boolean;
+  rebuildHomework?: boolean;
+  slideCount?: number;
+  quizCount?: number;
+  homeworkCount?: number;
+  /** When true, teacher-sourced slides and questions are replaced too. */
+  replaceTeacherEdits?: boolean;
+}
+
 export interface LessonPlanBlockJson {
   id: string;
   lessonNumber: number;
@@ -319,18 +338,145 @@ export interface LessonPlanBlockJson {
   teacherNote: string;
 }
 
-export interface LessonSlideJson {
-  id: string;
-  kind: "concept" | "worked_example" | "uploaded_media" | "quiz_launch";
-  lessonNumber: number;
-  title: string;
-  bullets: string[];
-  formulaOrCallout: string | null;
-  pageRef: string | null;
-  imageUrl: string | null;
-  imageCaption: string | null;
-  speakerNotes: string;
+export type LessonSlideLayout =
+  | "title"
+  | "concept"
+  | "steps"
+  | "compare"
+  | "statement"
+  | "figure"
+  | "objectives"
+  | "definition"
+  | "quote"
+  | "timeline"
+  | "prompt"
+  | "do_now";
+
+export interface LessonSlideCompareColumnJson {
+  label: string;
+  points: string[];
 }
+
+export interface LessonSlideTimelineEventJson {
+  label: string;
+  detail: string;
+}
+
+/** Teaching slide stored in lessons.slides jsonb. */
+export type LessonSlideJson =
+  | {
+      id: string;
+      layout: "title";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      kicker: string;
+      title: string;
+      lede: string;
+    }
+  | {
+      id: string;
+      layout: "concept";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      title: string;
+      points: string[];
+    }
+  | {
+      id: string;
+      layout: "steps";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      title: string;
+      steps: string[];
+      formula: string | null;
+    }
+  | {
+      id: string;
+      layout: "compare";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      title: string;
+      left: LessonSlideCompareColumnJson;
+      right: LessonSlideCompareColumnJson;
+    }
+  | {
+      id: string;
+      layout: "statement";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      sentence: string | null;
+      formula: string | null;
+    }
+  | {
+      id: string;
+      layout: "figure";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      title: string;
+      imageUrl: string;
+      caption: string;
+    }
+  | {
+      id: string;
+      layout: "objectives";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      title: string;
+      items: string[];
+    }
+  | {
+      id: string;
+      layout: "definition";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      term: string;
+      definition: string;
+      example: string | null;
+    }
+  | {
+      id: string;
+      layout: "quote";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      quote: string;
+      attribution: string | null;
+    }
+  | {
+      id: string;
+      layout: "timeline";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      title: string;
+      events: LessonSlideTimelineEventJson[];
+    }
+  | {
+      id: string;
+      layout: "prompt";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      question: string;
+      hint: string | null;
+    }
+  | {
+      id: string;
+      layout: "do_now";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      prompt: string;
+      timeSec: number | null;
+    };
 
 export interface HomeworkItemJson {
   id: string;
@@ -467,6 +613,11 @@ export const lessons = pgTable(
     conceptId: text("concept_id"),
     isSample: boolean("is_sample").notNull().default(false),
     access: lessonAccessEnum("access").notNull().default("draft"),
+    /**
+     * LiteLLM model id last used for plan or materials generation on this lesson.
+     * The generate dialog preselects this when the teacher reopens it.
+     */
+    generationModel: text("generation_model"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -503,7 +654,21 @@ export const lessonJobs = pgTable("lesson_jobs", {
   kind: lessonJobKindEnum("kind").notNull(),
   status: lessonJobStatusEnum("status").notNull().default("queued"),
   error: text("error"),
+  /**
+   * Optional LiteLLM model for this job only. When set, the worker uses it
+   * instead of the global extraction_model setting.
+   */
   model: text("model"),
+  /**
+   * Optional teacher revision note for this job only. Appended to the
+   * plan/materials prompt so a regenerate can steer the next draft.
+   */
+  instruction: text("instruction"),
+  /**
+   * Scope for a materials regenerate: which sections to rebuild, counts,
+   * and whether teacher-edited items should be replaced.
+   */
+  options: jsonb("options").$type<LessonJobOptionsJson | null>(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -533,6 +698,7 @@ export const quizQuestions = pgTable("quiz_questions", {
   timeLimitSec: integer("time_limit_sec").notNull().default(20),
   points: integer("points").notNull().default(1000),
   conceptId: text("concept_id"),
+  source: contentSourceEnum("source").notNull().default("generated"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

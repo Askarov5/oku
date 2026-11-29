@@ -5,11 +5,13 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronUpIcon,
+  HelpMark,
+  SegmentedTabs,
   TrashIcon,
   fieldClass,
 } from "@oku/ui";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PlusIcon, SparklesIcon } from "@/components/lessons/lesson-icons";
 import type { LessonPlanBlock, LessonWorkspace } from "@/lib/lesson-studio";
 import {
@@ -76,6 +78,7 @@ const GrowingField = ({
 
 interface LessonPlanReviewProps {
   workspace: LessonWorkspace;
+  generatingPlan: boolean;
   generatingMaterials: boolean;
   onBackToSetup: () => void;
   onUpdateTitle: (title: string) => void;
@@ -83,11 +86,13 @@ interface LessonPlanReviewProps {
   onReplacePlanBlocks: (blocks: LessonPlanBlock[]) => void;
   onToggleDeliverable: (key: DeliverableToggleKey) => void;
   onUpdateDeliverableCount: (key: DeliverableCountKey, value: number) => void;
+  onRegeneratePlan: () => void;
   onGenerateMaterials: () => void;
 }
 
 export const LessonPlanReview = ({
   workspace,
+  generatingPlan,
   generatingMaterials,
   onBackToSetup,
   onUpdateTitle,
@@ -95,8 +100,10 @@ export const LessonPlanReview = ({
   onReplacePlanBlocks,
   onToggleDeliverable,
   onUpdateDeliverableCount,
+  onRegeneratePlan,
   onGenerateMaterials,
 }: LessonPlanReviewProps): ReactElement => {
+  const materialsHintId = useId();
   const [activeLessonTab, setActiveLessonTab] = useState(1);
   const [fieldFocused, setFieldFocused] = useState(false);
 
@@ -175,6 +182,10 @@ export const LessonPlanReview = ({
   const materialsLabel = generatingMaterials
     ? "Building slides & quiz…"
     : "Generate materials → Preview";
+  const planBusy = generatingPlan || generatingMaterials;
+  const regeneratePlanLabel = generatingPlan
+    ? "Regenerating plan…"
+    : "Regenerate plan";
 
   return (
     <div
@@ -240,31 +251,16 @@ export const LessonPlanReview = ({
         ) : null}
 
         {lessonNumbers.length > 1 ? (
-          <div
-            role="tablist"
-            aria-label="Lesson parts"
-            className="-mx-4 mt-5 flex gap-2 overflow-x-auto border-b border-[var(--border-hairline)] px-4 pb-3 sm:mx-0 sm:flex-wrap sm:px-0"
-          >
-            {lessonNumbers.map((num) => {
-              const selected = num === safeTab;
-              return (
-                <button
-                  key={num}
-                  role="tab"
-                  type="button"
-                  aria-selected={selected}
-                  onClick={() => setActiveLessonTab(num)}
-                  className={`min-h-11 shrink-0 rounded-[var(--rounded-xs)] border px-3 py-1.5 text-sm font-semibold transition-colors ${
-                    selected
-                      ? "border-transparent bg-[var(--accent-secondary)] text-[var(--on-accent-secondary)]"
-                      : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                  }`}
-                >
-                  Lesson {num} of {lessonNumbers.length}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedTabs
+            ariaLabel="Lesson parts"
+            className="-mx-4 mt-5 overflow-x-auto border-b border-[var(--border-hairline)] px-4 pb-3 sm:mx-0 sm:flex-wrap sm:px-0"
+            items={lessonNumbers.map((num) => ({
+              id: String(num),
+              label: `Lesson ${num} of ${lessonNumbers.length}`,
+            }))}
+            value={String(safeTab)}
+            onChange={(id) => setActiveLessonTab(Number(id))}
+          />
         ) : null}
 
         <ol className="mt-8 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
@@ -368,15 +364,25 @@ export const LessonPlanReview = ({
                 </div>
 
                 <div className="mt-3">
-                  <label
-                    htmlFor={`note-${block.id}`}
-                    className="block text-sm font-semibold text-[var(--text-secondary)]"
-                  >
-                    Classroom cue
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor={`note-${block.id}`}
+                      className="text-sm font-semibold text-[var(--text-secondary)]"
+                    >
+                      Classroom cue
+                    </label>
+                    <HelpMark
+                      label="Classroom cue"
+                      tooltipId={`cue-${block.id}`}
+                      align="start"
+                    >
+                      A reminder only you see while teaching. Students do not see it on the slides.
+                    </HelpMark>
+                  </div>
                   <textarea
                     id={`note-${block.id}`}
                     rows={2}
+                    aria-describedby={`cue-${block.id}`}
                     value={block.teacherNote}
                     onChange={(event) =>
                       onUpdatePlanBlock(block.id, {
@@ -403,13 +409,18 @@ export const LessonPlanReview = ({
         aria-labelledby="approve-materials-heading"
         className="rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:sticky lg:top-6"
       >
-        <h3 id="approve-materials-heading" className="text-lg font-semibold">
-          Generate teaching materials
-        </h3>
-        <p className="mt-2 max-w-[40ch] text-sm leading-5 text-[var(--text-secondary)]">
-          Checked items are built from this plan, then open in Preview before
-          Teaching Studio.
-        </p>
+        <div className="flex items-center gap-2">
+          <h3 id="approve-materials-heading" className="text-lg font-semibold">
+            Materials
+          </h3>
+          <HelpMark
+            label="Materials"
+            tooltipId={materialsHintId}
+            align="start"
+          >
+            Checked items are built from this plan, then open in Preview before Teaching Studio.
+          </HelpMark>
+        </div>
 
         <div className="mt-4 flex flex-col gap-4 border-y border-[var(--border-hairline)] py-4">
           <div className="flex flex-col gap-2">
@@ -420,7 +431,7 @@ export const LessonPlanReview = ({
                 onChange={() => onToggleDeliverable("slides")}
                 className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
               />
-              Slides &amp; classroom visuals
+              Slides
             </label>
             {workspace.deliverables.slides ? (
               <label className="ml-9 flex items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
@@ -457,7 +468,7 @@ export const LessonPlanReview = ({
                 onChange={() => onToggleDeliverable("kahootTest")}
                 className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
               />
-              Student quiz (shareable &amp; auto-graded)
+              Quiz
             </label>
             {workspace.deliverables.kahootTest ? (
               <label className="ml-9 flex items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
@@ -494,7 +505,7 @@ export const LessonPlanReview = ({
                 onChange={() => onToggleDeliverable("homework")}
                 className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
               />
-              Homework practice &amp; key
+              Homework
             </label>
             {workspace.deliverables.homework ? (
               <label className="ml-9 flex items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
@@ -524,16 +535,27 @@ export const LessonPlanReview = ({
           </div>
         </div>
 
-        <div className="mt-4 hidden lg:block">
+        <div className="mt-4 hidden space-y-2 lg:block">
           <Button
             className="w-full"
-            disabled={generatingMaterials || !anyDeliverableChecked}
+            disabled={planBusy || !anyDeliverableChecked}
             aria-busy={generatingMaterials}
             onClick={onGenerateMaterials}
           >
             <SparklesIcon />
             {materialsLabel}
           </Button>
+          {!workspace.isSample ? (
+            <Button
+              className="w-full"
+              variant="secondary"
+              disabled={planBusy}
+              aria-busy={generatingPlan}
+              onClick={onRegeneratePlan}
+            >
+              {regeneratePlanLabel}
+            </Button>
+          ) : null}
         </div>
       </aside>
     </div>
@@ -548,15 +570,28 @@ export const LessonPlanReview = ({
           {totalPlannedMinutes} min planned
           {!anyDeliverableChecked ? " · pick at least one material" : ""}
         </p>
-        <Button
-          className="w-full"
-          disabled={generatingMaterials || !anyDeliverableChecked}
-          aria-busy={generatingMaterials}
-          onClick={onGenerateMaterials}
-        >
-          <SparklesIcon />
-          {materialsLabel}
-        </Button>
+        <div className="flex flex-col gap-2">
+          <Button
+            className="w-full"
+            disabled={planBusy || !anyDeliverableChecked}
+            aria-busy={generatingMaterials}
+            onClick={onGenerateMaterials}
+          >
+            <SparklesIcon />
+            {materialsLabel}
+          </Button>
+          {!workspace.isSample ? (
+            <Button
+              className="w-full"
+              variant="secondary"
+              disabled={planBusy}
+              aria-busy={generatingPlan}
+              onClick={onRegeneratePlan}
+            >
+              {regeneratePlanLabel}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

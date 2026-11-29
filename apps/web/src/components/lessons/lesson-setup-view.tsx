@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, TrashIcon, fieldClass } from "@oku/ui";
+import { Button, HelpMark, TrashIcon, fieldClass } from "@oku/ui";
 import type { ChangeEvent, DragEvent, ReactElement } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   PlusIcon,
   SparklesIcon,
@@ -32,13 +32,26 @@ interface LessonSetupViewProps {
   /** True when the page opened with a book and unit already chosen. */
   unitConfirmed?: boolean;
   onChangeDraft: (next: LessonSetupDraft) => void;
+  onUnitSelected?: () => void;
   onGeneratePlan: () => void;
 }
 
-const ANGLE_EXAMPLES: readonly string[] = [
-  "Explain kinetic energy using a soccer ball, free kicks, and shot speed vs. ball weight.",
-  "Use local Central Asian trade corridors and railway borders as concrete examples.",
-  "Break every formula into a 3-step visual recipe for students who struggle with algebra.",
+const ANGLE_EXAMPLES: readonly { label: string; prompt: string }[] = [
+  {
+    label: "Soccer free kick",
+    prompt:
+      "Explain kinetic energy using a soccer ball, free kicks, and shot speed vs. ball weight.",
+  },
+  {
+    label: "Trade corridors",
+    prompt:
+      "Use local Central Asian trade corridors and railway borders as concrete examples.",
+  },
+  {
+    label: "3-step formulas",
+    prompt:
+      "Break every formula into a 3-step visual recipe for students who struggle with algebra.",
+  },
 ];
 
 const readFileAsDataUrl = (file: File): Promise<string> =>
@@ -55,8 +68,14 @@ export const LessonSetupView = ({
   generating,
   unitConfirmed = false,
   onChangeDraft,
+  onUnitSelected,
   onGeneratePlan,
 }: LessonSetupViewProps): ReactElement => {
+  const setupHintId = useId();
+  const angleHintId = useId();
+  const filesHintId = useId();
+  const settingsHintId = useId();
+  const generateHintId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [notesDraft, setNotesDraft] = useState("");
   const [dragActive, setDragActive] = useState(false);
@@ -111,6 +130,7 @@ export const LessonSetupView = ({
     });
     setBrowsingBookId(bookId);
     setUnitPicked(true);
+    onUnitSelected?.();
   };
 
   const patchFilters = (patch: Partial<StudioCatalogFilters>): void => {
@@ -243,17 +263,21 @@ export const LessonSetupView = ({
         aria-labelledby="setup-heading"
         className="lg:col-start-1 lg:row-start-1"
       >
-        <h2
-          id="setup-heading"
-          className="text-2xl font-bold tracking-[-0.02em]"
-        >
-          Build a lesson from a textbook unit
-        </h2>
-        <p className="mt-1.5 max-w-[65ch] text-sm leading-6 text-[var(--text-secondary)]">
-          Pick a unit, add your own teaching angle or uploaded visuals, review
-          the generated lesson plan first, and then generate slides, a
-          shareable quiz, and homework.
-        </p>
+        <div className="flex items-center gap-2">
+          <h2
+            id="setup-heading"
+            className="text-2xl font-bold tracking-[-0.02em]"
+          >
+            Build a lesson
+          </h2>
+          <HelpMark
+            label="Build a lesson"
+            tooltipId={setupHintId}
+            align="start"
+          >
+            Pick a unit, add a teaching angle or files if you want them, review the plan, then generate slides, a quiz, and homework.
+          </HelpMark>
+        </div>
 
         {/* 1. Searchable book & unit picker */}
         <div className="mt-6 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
@@ -459,10 +483,7 @@ export const LessonSetupView = ({
 
           {activeBook && activeUnit ? (
             <div className="border-t border-[var(--border-hairline)] px-5 py-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]">
-                Selected unit
-              </p>
-              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-base font-semibold">{activeUnit.title}</h3>
                 <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
                   {activeUnit.pageRangeLabel}
@@ -471,9 +492,6 @@ export const LessonSetupView = ({
                     : " · Sample unit"}
                 </span>
               </div>
-              <p className="mt-1.5 max-w-[65ch] text-sm leading-6 text-[var(--text-secondary)]">
-                {activeUnit.summary}
-              </p>
               {activeUnit.keyTerms.length > 0 ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {activeUnit.keyTerms.map((term) => (
@@ -494,38 +512,43 @@ export const LessonSetupView = ({
       <div className="order-3 grid gap-8 lg:order-none lg:col-start-1 lg:row-start-2">
         {/* 2. Teacher's Creative Angle / Analogy */}
         <div>
-          <label
-            htmlFor="creative-angle"
-            className="block text-lg font-semibold tracking-[-0.01em]"
-          >
-            Teaching angle or real-world analogy
-          </label>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Tell AI how to frame the explanation so students connect with it
-            immediately—for instance, explaining kinetic energy through soccer
-            free kicks.
-          </p>
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="creative-angle"
+              className="text-lg font-semibold tracking-[-0.01em]"
+            >
+              Teaching angle
+            </label>
+            <HelpMark
+              label="Teaching angle"
+              tooltipId={angleHintId}
+              align="start"
+            >
+              Optional. A real-world hook the plan should use, such as a soccer free kick for kinetic energy. Leave it blank to stay with the textbook.
+            </HelpMark>
+          </div>
           <textarea
             id="creative-angle"
-            rows={3}
+            rows={2}
+            aria-describedby={angleHintId}
             value={draft.creativeAngle}
             onChange={(event) =>
               onChangeDraft({ ...draft, creativeAngle: event.target.value })
             }
-            placeholder="e.g., Explain kinetic energy using a soccer ball and free kicks so students see why doubling shot speed quadruples energy…"
+            placeholder="Optional. How should this unit connect to something students already know?"
             className={`${fieldClass} mt-3 bg-[var(--bg-surface)] leading-6`}
           />
           <div className="mt-2.5 flex flex-wrap gap-2">
-            {ANGLE_EXAMPLES.map((prompt) => (
+            {ANGLE_EXAMPLES.map((example) => (
               <button
-                key={prompt}
+                key={example.label}
                 type="button"
                 onClick={() =>
-                  onChangeDraft({ ...draft, creativeAngle: prompt })
+                  onChangeDraft({ ...draft, creativeAngle: example.prompt })
                 }
-                className="min-h-11 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:border-[var(--border-control)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="inline-flex min-h-11 items-center rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-secondary)] transition-colors hover:border-[var(--border-control)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
-                {prompt}
+                {example.label}
               </button>
             ))}
           </div>
@@ -533,13 +556,14 @@ export const LessonSetupView = ({
 
         {/* 3. Bring Your Own Materials (Upload images, slides, or NotebookLM notes) */}
         <div>
-          <h3 className="text-lg font-semibold tracking-[-0.01em]">
-            Bring your own materials
-          </h3>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Drop diagrams, slide images, or PDFs below, or attach external study
-            notes (such as NotebookLM summaries) to weave into the lesson.
-          </p>
+          <div className="flex items-center gap-2">
+            <h3 className="text-lg font-semibold tracking-[-0.01em]">
+              Your files
+            </h3>
+            <HelpMark label="Your files" tooltipId={filesHintId} align="start">
+              Images, PDFs, and pasted notes ground the plan. An image can also be inserted as its own slide.
+            </HelpMark>
+          </div>
 
           <div className="mt-3 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
             <input
@@ -564,15 +588,9 @@ export const LessonSetupView = ({
                   : "border-[var(--border-control)] bg-[var(--bg-canvas)]"
               }`}
             >
-              <div className="min-w-0">
-                <p className="text-sm font-medium">
-                  Drop slide images or PDFs here
-                </p>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  PNG, JPG, WebP, or PDF — inserted into slides or used as AI
-                  grounding
-                </p>
-              </div>
+              <p className="min-w-0 text-sm font-medium">
+                Drop images or PDFs
+              </p>
               <Button
                 variant="secondary"
                 size="sm"
@@ -636,9 +654,9 @@ export const LessonSetupView = ({
                         </p>
                         <p className="text-xs text-[var(--text-secondary)]">
                           {item.kind === "image"
-                            ? "Image · Grounded in AI & slide deck"
+                            ? "Image"
                             : item.kind === "pdf_slides"
-                              ? "Slide document · Grounded in AI"
+                              ? "PDF"
                               : item.notesText}
                         </p>
                       </div>
@@ -678,12 +696,18 @@ export const LessonSetupView = ({
         aria-labelledby="params-heading"
         className="order-2 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 lg:sticky lg:top-6 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1"
       >
-        <h3 id="params-heading" className="text-lg font-semibold">
-          Lesson settings
-        </h3>
-        <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">
-          Defaults adapt automatically to the selected textbook.
-        </p>
+        <div className="flex items-center gap-2">
+          <h3 id="params-heading" className="text-lg font-semibold">
+            Lesson settings
+          </h3>
+          <HelpMark
+            label="Lesson settings"
+            tooltipId={settingsHintId}
+            align="start"
+          >
+            Audience fills in from the book’s grade until you edit it. Lessons is how many class periods. Minutes is the length of each one.
+          </HelpMark>
+        </div>
 
         <div className="mt-5 grid gap-4">
           <div>
@@ -703,6 +727,7 @@ export const LessonSetupView = ({
             <input
               id="audience-input"
               type="text"
+              aria-describedby={settingsHintId}
               value={draft.audience}
               onChange={(event) =>
                 onChangeDraft({
@@ -771,55 +796,43 @@ export const LessonSetupView = ({
           </div>
 
           <fieldset className="mt-2 border-t border-[var(--border-hairline)] pt-4">
-            <legend className="text-sm font-semibold">
-              Materials to generate after plan review
+            <legend className="flex items-center gap-2 text-sm font-semibold">
+              Generate
+              <HelpMark
+                label="Generate"
+                tooltipId={generateHintId}
+                align="start"
+              >
+                Built after you review the plan. Slides are a 16:9 deck, and uploaded images can be inserted. The quiz is a shareable link graded 2–5. Homework includes an answer key.
+              </HelpMark>
             </legend>
-            <div className="mt-3 flex flex-col gap-3">
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+            <div className="mt-3 flex flex-col gap-1">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={draft.deliverables.slides}
                   onChange={() => toggleDeliverable("slides")}
-                  className="mt-0.5 size-6 shrink-0 rounded-[var(--rounded-xs)]"
+                  className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
                 />
-                <span>
-                  <span className="block font-medium">Generate slides</span>
-                  <span className="block text-xs text-[var(--text-secondary)]">
-                    16:9 classroom deck mixed with your uploaded images
-                  </span>
-                </span>
+                Slides
               </label>
-
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={draft.deliverables.kahootTest}
                   onChange={() => toggleDeliverable("kahootTest")}
-                  className="mt-0.5 size-6 shrink-0 rounded-[var(--rounded-xs)]"
+                  className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
                 />
-                <span>
-                  <span className="block font-medium">
-                    Generate quiz
-                  </span>
-                  <span className="block text-xs text-[var(--text-secondary)]">
-                    Shareable link &amp; QR, timed questions, auto-graded 2–5
-                  </span>
-                </span>
+                Quiz
               </label>
-
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={draft.deliverables.homework}
                   onChange={() => toggleDeliverable("homework")}
-                  className="mt-0.5 size-6 shrink-0 rounded-[var(--rounded-xs)]"
+                  className="size-6 shrink-0 rounded-[var(--rounded-xs)]"
                 />
-                <span>
-                  <span className="block font-medium">Generate homework</span>
-                  <span className="block text-xs text-[var(--text-secondary)]">
-                    Practice problems + teacher answer guide
-                  </span>
-                </span>
+                Homework
               </label>
             </div>
           </fieldset>

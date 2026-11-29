@@ -5,26 +5,33 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
-  buttonClasses,
 } from "@oku/ui";
-import Link from "next/link";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import {
-  ClockIcon,
-  ExternalLinkIcon,
-} from "@/components/lessons/lesson-icons";
-import { QrMatrix } from "@/components/lessons/qr-matrix";
-import type { LessonSlide } from "@/lib/lesson-studio";
+import { ClockIcon } from "@/components/lessons/lesson-icons";
+import { QuizLaunchSurface } from "@/components/lessons/quiz-launch-surface";
+import { SlideStage } from "@/components/slides";
+import { SlideMarkdown } from "@/components/slides/slide-markdown";
+import type {
+  LessonAccess,
+  LessonSlide,
+  QuizLeaderboardEntry,
+} from "@/lib/lesson-studio";
+
+type PresenterMode = "slides" | "quiz";
 
 interface TeachPresenterModalProps {
   open: boolean;
+  lessonId: string;
   lessonTitle: string;
   minutesPerLesson: number;
   slides: LessonSlide[];
   initialIndex: number;
   shareCode: string;
-  leaderboardCount: number;
+  access: LessonAccess;
+  hasQuiz: boolean;
+  leaderboard?: QuizLeaderboardEntry[];
+  onAccessChange?: (access: LessonAccess) => void;
   onClose: () => void;
 }
 
@@ -37,15 +44,20 @@ const formatClock = (secondsLeft: number): string => {
 
 export const TeachPresenterModal = ({
   open,
+  lessonId,
   lessonTitle,
   minutesPerLesson,
   slides,
   initialIndex,
   shareCode,
-  leaderboardCount,
+  access,
+  hasQuiz,
+  leaderboard = [],
+  onAccessChange,
   onClose,
 }: TeachPresenterModalProps): ReactElement | null => {
   const [index, setIndex] = useState(initialIndex);
+  const [mode, setMode] = useState<PresenterMode>("slides");
   const [showNotes, setShowNotes] = useState(true);
   const [running, setRunning] = useState(true);
   const [secondsLeft, setSecondsLeft] = useState(minutesPerLesson * 60);
@@ -54,6 +66,7 @@ export const TeachPresenterModal = ({
 
   useEffect(() => {
     setIndex(initialIndex);
+    setMode("slides");
   }, [initialIndex, open]);
 
   useEffect(() => {
@@ -111,8 +124,15 @@ export const TeachPresenterModal = ({
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
+        if (mode === "quiz") {
+          setMode("slides");
+          return;
+        }
         onClose();
-      } else if (event.key === "ArrowRight") {
+        return;
+      }
+      if (mode === "quiz") return;
+      if (event.key === "ArrowRight") {
         setIndex((prev) => Math.min(slides.length - 1, prev + 1));
       } else if (event.key === "ArrowLeft") {
         setIndex((prev) => Math.max(0, prev - 1));
@@ -120,14 +140,13 @@ export const TeachPresenterModal = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, slides.length, onClose]);
+  }, [open, slides.length, onClose, mode]);
 
   if (!open || slides.length === 0) {
     return null;
   }
 
   const slide = slides[Math.min(index, slides.length - 1)]!;
-  const sharePath = `/play/${shareCode}`;
 
   return (
     <div
@@ -137,7 +156,6 @@ export const TeachPresenterModal = ({
       aria-label={`Teaching presenter — ${lessonTitle}`}
       className="fixed inset-0 z-50 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
-      {/* Top Classroom Bar */}
       <header
         data-surface="rail"
         className="flex flex-wrap items-center justify-between gap-3 border-b-4 border-[var(--accent-primary)] bg-[var(--bg-rail)] px-4 py-3 text-[var(--text-on-rail)] sm:px-8"
@@ -148,7 +166,7 @@ export const TeachPresenterModal = ({
           <p className="truncate text-sm font-medium">{lessonTitle}</p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setRunning((prev) => !prev)}
@@ -159,13 +177,27 @@ export const TeachPresenterModal = ({
             {formatClock(secondsLeft)} {running ? "" : "· paused"}
           </button>
 
-          <Button
-            variant="rail"
-            size="sm"
-            onClick={() => setShowNotes((prev) => !prev)}
-          >
-            {showNotes ? "Hide notes" : "Speaker notes"}
-          </Button>
+          {mode === "slides" ? (
+            <Button
+              variant="rail"
+              size="sm"
+              onClick={() => setShowNotes((prev) => !prev)}
+            >
+              {showNotes ? "Hide notes" : "Speaker notes"}
+            </Button>
+          ) : null}
+
+          {hasQuiz ? (
+            <Button
+              variant="rail"
+              size="sm"
+              onClick={() =>
+                setMode((prev) => (prev === "quiz" ? "slides" : "quiz"))
+              }
+            >
+              {mode === "quiz" ? "Back to slides" : "Start quiz"}
+            </Button>
+          ) : null}
 
           <Button
             variant="rail"
@@ -178,132 +210,69 @@ export const TeachPresenterModal = ({
         </div>
       </header>
 
-      {/* Center Projection Stage */}
-      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-center overflow-y-auto px-4 py-5 sm:px-10">
-        <div className="oku-stage-enter flex flex-col justify-between border border-[var(--border-hairline)] border-t-4 border-t-[var(--accent-primary)] bg-[var(--bg-surface)] p-6 sm:aspect-video sm:p-10">
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3 font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
-            <span>
-              Slide {index + 1} / {slides.length}
-            </span>
+      {mode === "quiz" ? (
+        <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-10">
+          <div className="min-h-0 flex-1 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] border-t-4 border-t-[var(--accent-primary)] bg-[var(--bg-surface)] p-4 sm:p-8">
+            <QuizLaunchSurface
+              lessonId={lessonId}
+              shareCode={shareCode}
+              access={access}
+              initialLeaderboard={leaderboard}
+              onAccessChange={onAccessChange}
+              onClose={() => setMode("slides")}
+              embedded
+            />
           </div>
-
-          {slide.kind === "quiz_launch" ? (
-            <div className="my-auto grid items-center gap-8 py-4 md:grid-cols-[minmax(0,1fr)_auto]">
-              <div>
-                <h2 className="text-3xl font-bold tracking-[-0.02em] sm:text-4xl">
-                  {slide.title}
-                </h2>
-                <ul className="mt-5 space-y-3 text-lg leading-8">
-                  {slide.bullets
-                    .filter((item) => item.trim().length > 0)
-                    .map((item, idx) => (
-                      <li key={idx} className="flex items-baseline gap-3">
-                        <span className="font-[family-name:var(--font-mono)] text-sm font-semibold text-[var(--accent-ink)]">
-                          {idx + 1}.
-                        </span>
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                </ul>
-
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <code className="rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-2.5 font-[family-name:var(--font-mono)] text-base font-semibold">
-                    {sharePath}
-                  </code>
-                  <Link
-                    href={sharePath}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonClasses({ variant: "primary" })}
-                  >
-                    <ExternalLinkIcon />
-                    Launch student quiz
-                  </Link>
-                  <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
-                    {leaderboardCount} results recorded
-                  </span>
-                </div>
-              </div>
-
-              <QrMatrix value={sharePath} sizeClass="size-48" />
-            </div>
-          ) : (
-            <div className="my-auto flex flex-1 flex-col justify-between py-4">
-              <div>
-                <h2 className="text-3xl font-bold tracking-[-0.02em] sm:text-4xl">
-                  {slide.title}
-                </h2>
-
-                {slide.imageUrl ? (
-                  <figure className="mt-5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={slide.imageUrl}
-                      alt={slide.imageCaption ?? slide.title}
-                      className="max-h-64 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] object-contain"
-                    />
-                  </figure>
-                ) : null}
-
-                <ul className="mt-6 max-w-[65ch] space-y-4 text-xl leading-8">
-                  {slide.bullets
-                    .filter((point) => point.trim().length > 0)
-                    .map((point, idx) => (
-                      <li key={idx} className="flex items-baseline gap-3.5">
-                        <span className="font-[family-name:var(--font-mono)] text-base font-semibold text-[var(--accent-ink)]">
-                          {idx + 1}.
-                        </span>
-                        <span>{point}</span>
-                      </li>
-                    ))}
-                </ul>
-              </div>
-
-              {slide.formulaOrCallout ? (
-                <div className="mt-6 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-4 font-[family-name:var(--font-mono)] text-base font-semibold">
-                  {slide.formulaOrCallout}
-                </div>
-              ) : null}
-            </div>
-          )}
         </div>
+      ) : (
+        <>
+          <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-center overflow-y-auto px-4 py-5 sm:px-10">
+            <div className="oku-stage-enter overflow-hidden border border-[var(--border-hairline)] border-t-4 border-t-[var(--accent-primary)] bg-[var(--bg-surface)]">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3 font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)] sm:px-6">
+                <span>
+                  Slide {index + 1} / {slides.length}
+                </span>
+              </div>
+              <SlideStage slide={slide} />
+            </div>
 
-        {showNotes && slide.speakerNotes ? (
-          <div className="mt-4 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5 text-sm leading-6 text-[var(--text-secondary)]">
-            <span className="font-semibold text-[var(--text-primary)]">
-              Speaker cue:{" "}
-            </span>
-            {slide.speakerNotes}
+            {showNotes && slide.speakerNotes ? (
+              <div className="mt-4 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5 text-sm leading-6 text-[var(--text-secondary)] [&_p]:my-1">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Speaker cue:{" "}
+                </span>
+                <SlideMarkdown text={slide.speakerNotes} />
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
 
-      {/* Bottom Slide Pager */}
-      <footer className="flex items-center justify-between gap-4 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 sm:px-8">
-        <Button
-          variant="ghost"
-          disabled={index === 0}
-          onClick={() => setIndex((prev) => Math.max(0, prev - 1))}
-        >
-          <ChevronLeftIcon />
-          Previous slide
-        </Button>
+          <footer className="flex items-center justify-between gap-4 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 sm:px-8">
+            <Button
+              variant="ghost"
+              disabled={index === 0}
+              onClick={() => setIndex((prev) => Math.max(0, prev - 1))}
+            >
+              <ChevronLeftIcon />
+              Previous slide
+            </Button>
 
-        <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
-          Use Left / Right arrow keys
-        </span>
+            <span className="font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
+              Use Left / Right arrow keys
+            </span>
 
-        <Button
-          variant={index === slides.length - 1 ? "ghost" : "primary"}
-          disabled={index === slides.length - 1}
-          onClick={() =>
-            setIndex((prev) => Math.min(slides.length - 1, prev + 1))
-          }
-        >
-          Next slide
-          <ChevronRightIcon />
-        </Button>
-      </footer>
+            <Button
+              variant={index === slides.length - 1 ? "ghost" : "primary"}
+              disabled={index === slides.length - 1}
+              onClick={() =>
+                setIndex((prev) => Math.min(slides.length - 1, prev + 1))
+              }
+            >
+              Next slide
+              <ChevronRightIcon />
+            </Button>
+          </footer>
+        </>
+      )}
     </div>
   );
 };

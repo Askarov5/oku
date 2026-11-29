@@ -10,6 +10,16 @@ export interface PageRef {
  * the number printed on it (`p.42`); until that is recorded, it is named by its
  * position in the source PDF (`pdf 44`) so the two are never confused.
  */
+/** Words the grid, the review pill, and the rail share for one page status. */
+export const pageStatusLabel = (status: string): string => {
+  if (status === "extracted") return "Needs review";
+  if (status === "reviewed") return "Reviewed";
+  if (status === "failed") return "Failed";
+  if (status === "pending") return "Waiting";
+  if (status === "stored") return "Saved";
+  return status;
+};
+
 export const pageLabel = (
   pageNumber: number,
   printedPage?: string | null,

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { FormEvent, ReactElement, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ContentsEditor } from "@/components/contents-editor";
+import dynamic from "next/dynamic";
 import {
   findPage,
   readingHref,
@@ -15,8 +15,14 @@ import {
   useBookOutline,
 } from "@/lib/book-outline";
 import type { BookOutline } from "@/lib/book-outline";
-import { pageLabel } from "@/lib/page-label";
+import { HEADING_INDENT } from "@/lib/heading-indent";
+import { pageLabel, pageStatusLabel } from "@/lib/page-label";
 import { useBookDetail } from "@/lib/use-book-detail";
+
+const ContentsEditor = dynamic(
+  () =>
+    import("@/components/contents-editor").then((mod) => mod.ContentsEditor),
+);
 
 interface RailLocation {
   bookId: string | null;
@@ -24,9 +30,15 @@ interface RailLocation {
   unitIndex: number | null;
 }
 
+interface RailPage {
+  id: string;
+  pageNumber: number;
+  status: BookPage["status"];
+}
+
 interface PageRowsProps {
   bookId: string;
-  pages: BookPage[];
+  pages: RailPage[];
   outline: BookOutline;
   activePage: number | null;
   activeRow: RefObject<HTMLAnchorElement | null>;
@@ -91,7 +103,7 @@ const PageRows = ({
     {pages.map((page) => {
       const active = page.pageNumber === activePage;
       return (
-        <li key={page.id}>
+        <li key={page.id} className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]">
           <Link
             ref={active ? activeRow : undefined}
             href={`/admin/library/${bookId}/pages/${page.pageNumber}`}
@@ -107,7 +119,7 @@ const PageRows = ({
             <span
               className={`ml-auto font-mono text-xs ${statusClass(page.status, active)}`.trim()}
             >
-              {page.status === "stored" ? "saved" : page.status}
+              {pageStatusLabel(page.status)}
             </span>
           </Link>
         </li>
@@ -264,7 +276,7 @@ export const LibraryRail = (): ReactElement => {
                           )
                         : [];
                       return (
-                        <li key={unit.orderIndex}>
+                        <li key={unit.orderIndex} className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]">
                           <Link
                             ref={active ? activeRow : undefined}
                             href={unitHref(bookId, unit.orderIndex)}
@@ -275,7 +287,7 @@ export const LibraryRail = (): ReactElement => {
                               lang={data.book.language}
                               className="min-w-0 break-words"
                               style={{
-                                marginLeft: `${(unit.header.level - 1) * 0.75}rem`,
+                                marginLeft: `calc(${unit.header.level - 1} * ${HEADING_INDENT})`,
                               }}
                             >
                               {unit.header.title}
@@ -299,12 +311,15 @@ export const LibraryRail = (): ReactElement => {
                       );
                     })
                   : tocEntries?.map((entry, index) => (
-                      <li key={`${entry.title}-${entry.printedPage}-${index}`}>
+                      <li
+                        key={`${entry.title}-${entry.printedPage}-${index}`}
+                        className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]"
+                      >
                         <span
                           lang={data.book.language}
                           className={`${rowClass(false)} items-baseline`}
                           style={{
-                            marginLeft: `${(entry.level - 1) * 0.75}rem`,
+                            marginLeft: `calc(${entry.level - 1} * ${HEADING_INDENT})`,
                           }}
                         >
                           <span className="min-w-0 break-words">{entry.title}</span>
@@ -325,7 +340,7 @@ export const LibraryRail = (): ReactElement => {
                 {matter.map((unit) => {
                   const active = unit.orderIndex === unitIndex;
                   return (
-                    <li key={unit.orderIndex}>
+                    <li key={unit.orderIndex} className="[contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]">
                       <Link
                         ref={active ? activeRow : undefined}
                         href={unitHref(bookId, unit.orderIndex)}

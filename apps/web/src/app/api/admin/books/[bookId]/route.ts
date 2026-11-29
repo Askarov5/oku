@@ -1,4 +1,4 @@
-import { bookPages, books, ingestionJobs, units } from "@oku/db";
+import { bookPages, books } from "@oku/db";
 import {
   ContentsOutlineSchema,
   PageExtractedJsonSchema,
@@ -6,7 +6,7 @@ import {
   type HeadingLevel,
   type PageExtractedJson,
 } from "@oku/shared-types";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { bookStoragePrefix } from "@/lib/book-files";
@@ -18,6 +18,7 @@ import {
   listCategories,
 } from "@/lib/catalog-db";
 import { applyOutlineToPages } from "@/lib/apply-outline";
+import { loadBookDetail } from "@/lib/book-detail-response";
 import { getDb } from "@/lib/db";
 import { deletePrefix } from "@/lib/storage";
 
@@ -35,32 +36,13 @@ export const GET = async (
   }
 
   const { bookId } = await context.params;
-  const db = getDb();
-  const book = await findLibraryBook(bookId);
-
-  if (!book) {
+  const includeText = new URL(request.url).searchParams.get("includeText") !== "0";
+  const detail = await loadBookDetail(bookId, { includeText });
+  if (!detail) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
-  const pages = await db
-    .select()
-    .from(bookPages)
-    .where(eq(bookPages.bookId, bookId))
-    .orderBy(asc(bookPages.pageNumber));
-
-  const jobs = await db
-    .select()
-    .from(ingestionJobs)
-    .where(eq(ingestionJobs.bookId, bookId))
-    .orderBy(desc(ingestionJobs.createdAt));
-
-  const bookUnits = await db
-    .select()
-    .from(units)
-    .where(eq(units.bookId, bookId))
-    .orderBy(asc(units.orderIndex));
-
-  return NextResponse.json({ book, pages, jobs, units: bookUnits });
+  return NextResponse.json(detail);
 };
 
 interface BookEditBody extends BookUploadFields {

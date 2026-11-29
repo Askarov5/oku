@@ -56,17 +56,45 @@ export const openPdf = async (file: File): Promise<OpenedPdf> => {
   return openFromData(data);
 };
 
+/** One opened source PDF per URL for this tab. Avoids re-fetching on every page. */
+const pdfUrlCache = new Map<string, Promise<OpenedPdf>>();
+
 /**
  * Opens a PDF already served at a URL (e.g. `/api/media/.../source.pdf`).
  * Fetches the whole file first: our media route does not support HTTP range
  * requests, and pdf.js needs those when given a URL, which left pages blank.
+ * The document stays open for the session; `close` is a no-op.
  */
 export const openPdfUrl = async (url: string): Promise<OpenedPdf> => {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch PDF (${response.status})`);
+  const cached = pdfUrlCache.get(url);
+  if (cached) {
+    return cached;
   }
-  return openFromData(new Uint8Array(await response.arrayBuffer()));
+
+  const pending = (async (): Promise<OpenedPdf> => {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch PDF (${response.status})`);
+    }
+    const opened = await openFromData(
+      new Uint8Array(await response.arrayBuffer()),
+    );
+    return {
+      doc: opened.doc,
+      pageCount: opened.pageCount,
+      close: () => {
+        // Kept for the session so flipping pages does not re-download.
+      },
+    };
+  })();
+
+  pdfUrlCache.set(url, pending);
+  try {
+    return await pending;
+  } catch (error) {
+    pdfUrlCache.delete(url);
+    throw error;
+  }
 };
 
 /** Copies a rendered page onto the canvas the caller is showing. */

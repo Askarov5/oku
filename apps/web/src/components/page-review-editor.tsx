@@ -15,7 +15,7 @@ import {
 import type { NoticeState } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { PagerLink } from "@/components/pager-link";
+import { PageReviewBar } from "@/components/page-review-bar";
 import { RichText } from "@/components/rich-text";
 import { TableView } from "@/components/table-view";
 import { modelLabel } from "@/lib/extraction-model";
@@ -104,11 +104,9 @@ export const PageReviewEditor = ({
   const [json, setJson] = useState<PageExtractedJson>(
     () => initialJson ?? emptyPage(pageNumber),
   );
-  const baselineRef = useRef(json);
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<NoticeState | null>(null);
-  const dirty =
-    JSON.stringify(json) !== JSON.stringify(baselineRef.current);
 
   useEffect(() => {
     if (!dirty) {
@@ -170,14 +168,21 @@ export const PageReviewEditor = ({
   // so "Split at cursor" reads the position when the button is pressed.
   const areas = useRef<Record<string, HTMLTextAreaElement | null>>({});
 
+  const editJson = (
+    update: (current: PageExtractedJson) => PageExtractedJson,
+  ): void => {
+    setDirty(true);
+    setJson(update);
+  };
+
   const setBlocks = (update: (blocks: PageBlock[]) => PageBlock[]): void =>
-    setJson((current) => ({ ...current, blocks: update(current.blocks) }));
+    editJson((current) => ({ ...current, blocks: update(current.blocks) }));
 
   const updateTable = (
     id: string,
     update: (table: TableBlock) => TableBlock,
   ): void =>
-    setJson((current) => ({
+    editJson((current) => ({
       ...current,
       blocks: current.blocks.map((block) =>
         block.id === id && block.type === "table" ? update(block) : block,
@@ -292,8 +297,8 @@ export const PageReviewEditor = ({
       setMessage({ text: data.error ?? "Save failed", tone: "error" });
       return;
     }
-    baselineRef.current = extractedJson;
     setJson(extractedJson);
+    setDirty(false);
     setMessage({
       text: markReviewed ? "Marked reviewed" : "Saved",
       tone: "info",
@@ -303,20 +308,7 @@ export const PageReviewEditor = ({
 
   return (
     <div className="flex flex-col gap-6">
-      {/*
-       * Review bar: page-to-page movement and the two saves, always in reach.
-       * From lg it pins to the top; its 69px height (44px buttons, 24px
-       * padding, 1px rule) sets the sticky offset of the page image below:
-       * 69 + 24px gap = 93px. Under lg it pins to the bottom edge, in thumb
-       * reach. On short landscape screens the bar lets go: stacked, the page
-       * image takes the full width (a height cap would shrink it to a stamp);
-       * side by side, it pins 24px from the top instead of under the bar.
-       */}
-      <div className="sticky bottom-0 z-10 order-last flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 short:static lg:bottom-auto lg:top-0 lg:order-first lg:gap-x-3 lg:border-b lg:border-t-0 lg:pb-3">
-        <nav aria-label="Pages of this book" className="flex gap-2">
-          <PagerLink href={previousHref} direction="previous" />
-          <PagerLink href={nextHref} direction="next" />
-        </nav>
+      <PageReviewBar previousHref={previousHref} nextHref={nextHref}>
         {activity ? (
           <Notice className="order-first basis-full lg:order-none lg:ml-1 lg:basis-auto">
             {activity}
@@ -354,7 +346,7 @@ export const PageReviewEditor = ({
             Mark reviewed
           </Button>
         </div>
-      </div>
+      </PageReviewBar>
 
       {/* Source beside extraction from lg; stacked below it, where each needs the full width to be legible. */}
       <div
@@ -422,7 +414,7 @@ export const PageReviewEditor = ({
                   value={json.printedPage ?? ""}
                   placeholder="none"
                   onChange={(event) =>
-                    setJson((current) => ({
+                    editJson((current) => ({
                       ...current,
                       printedPage: event.target.value.trim() || null,
                     }))
@@ -435,7 +427,7 @@ export const PageReviewEditor = ({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent-primary)] coarse:h-5 coarse:w-5"
                   checked={json.continuesFromPrevious}
                   onChange={(event) =>
-                    setJson((current) => ({
+                    editJson((current) => ({
                       ...current,
                       continuesFromPrevious: event.target.checked,
                     }))

@@ -57,7 +57,7 @@ export const AdminGate = (props: AdminGateProps): ReactElement => {
     }
 
     try {
-      const response = await fetch("/api/admin/books", {
+      const response = await fetch("/api/admin/session", {
         signal: signal
           ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
           : AbortSignal.timeout(20_000),

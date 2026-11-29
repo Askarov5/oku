@@ -40,7 +40,8 @@ class LessonPipeline:
             if not job:
                 return False
             lesson = lesson_db.get_lesson(conn, job["lesson_id"])
-            saved_model = resolve_lesson_model(conn)
+            # Per-job model (generate dialog) overrides the global setting.
+            saved_model = job.get("model") or resolve_lesson_model(conn)
 
         # LLM work runs without holding the claim connection open.
         try:
@@ -69,8 +70,9 @@ class LessonPipeline:
         saved_model: Any,
     ) -> None:
         grounding = lesson.get("grounding") or {}
+        instruction = str(job.get("instruction") or "")
         payload, model = generate_validated(
-            prompt=plan_prompt(grounding),
+            prompt=plan_prompt(grounding, instruction=instruction),
             model_cls=LessonPlanPayload,
             saved_model=saved_model,
             mock_factory=lambda: mock_plan(grounding),
@@ -102,68 +104,144 @@ class LessonPipeline:
             resolve_slide_count,
         )
 
+        from app.slide_normalize import build_figure_allowlist, normalize_deck
+
         grounding = lesson.get("grounding") or {}
         plan_blocks = lesson.get("plan_blocks") or []
-        deliverables = lesson.get("deliverables") or {
-            "slides": True,
-            "kahootTest": True,
-            "homework": True,
-        }
+        deliverables = dict(
+            lesson.get("deliverables")
+            or {
+                "slides": True,
+                "kahootTest": True,
+                "homework": True,
+            }
+        )
+        job_options = job.get("options") or {}
+        if not isinstance(job_options, dict):
+            job_options = {}
+
+        # Job options override deliverable counts for this run.
+        if isinstance(job_options.get("slideCount"), (int, float)):
+            deliverables["slideCount"] = int(job_options["slideCount"])
+        if isinstance(job_options.get("quizCount"), (int, float)):
+            deliverables["quizCount"] = int(job_options["quizCount"])
+        if isinstance(job_options.get("homeworkCount"), (int, float)):
+            deliverables["homeworkCount"] = int(job_options["homeworkCount"])
+
+        rebuild_slides = bool(job_options.get("rebuildSlides", True)) and bool(
+            deliverables.get("slides")
+        )
+        rebuild_quiz = bool(job_options.get("rebuildQuiz", True)) and bool(
+            deliverables.get("kahootTest")
+        )
+        rebuild_homework = bool(job_options.get("rebuildHomework", True)) and bool(
+            deliverables.get("homework")
+        )
+        # First-time materials (no options) replace everything.
+        replace_teacher = bool(
+            job_options.get("replaceTeacherEdits", not bool(job_options))
+        )
+
         share_code = lesson["share_code"]
         slide_count = resolve_slide_count(deliverables)
         quiz_count = resolve_quiz_count(deliverables)
         homework_count = resolve_homework_count(deliverables)
 
-        def factory() -> LessonMaterialsPayload:
-            return mock_materials(grounding, plan_blocks, deliverables, share_code)
-
-        payload, model = generate_validated(
-            prompt=materials_prompt(grounding, plan_blocks, deliverables, share_code),
-            model_cls=LessonMaterialsPayload,
-            saved_model=saved_model,
-            mock_factory=factory,
-        )
-        raw_slides = [slide.model_dump() for slide in payload.slides]
-        if not deliverables.get("slides"):
-            slides: list[dict[str, Any]] = []
-        else:
-            teaching = [
-                slide
-                for slide in raw_slides
-                if slide.get("kind") != "quiz_launch"
-            ][:slide_count]
-            launch = next(
-                (
-                    slide
-                    for slide in raw_slides
-                    if slide.get("kind") == "quiz_launch"
-                ),
-                None,
+        with dbmod.connect() as conn:
+            include_assets = lesson_db.list_include_as_slide_assets(
+                conn, lesson_id=lesson["id"]
             )
-            if deliverables.get("kahootTest"):
-                if launch is None:
-                    launch = {
-                        "id": "slide-quiz",
-                        "kind": "quiz_launch",
-                        "lessonNumber": 1,
-                        "title": "Quiz check",
-                        "bullets": [f"Open /play/{share_code}"],
-                        "formulaOrCallout": None,
-                        "pageRef": None,
-                        "imageUrl": None,
-                        "imageCaption": None,
-                        "speakerNotes": "Students join on their own devices.",
+
+        instruction = str(job.get("instruction") or "")
+
+        # Prompt only asks for sections that will be rebuilt.
+        prompt_deliverables = {
+            **deliverables,
+            "slides": rebuild_slides,
+            "kahootTest": rebuild_quiz,
+            "homework": rebuild_homework,
+        }
+
+        def factory() -> LessonMaterialsPayload:
+            return mock_materials(
+                grounding, plan_blocks, prompt_deliverables, share_code
+            )
+
+        base_prompt = materials_prompt(
+            grounding,
+            plan_blocks,
+            prompt_deliverables,
+            share_code,
+            instruction=instruction,
+        )
+        # Quiz generation rejects short arrays; slides used to only truncate,
+        # so a model that echoed the old deck length left regenerate stuck.
+        payload: LessonMaterialsPayload | None = None
+        model = ""
+        for attempt in range(2):
+            attempt_prompt = base_prompt
+            if attempt > 0 and rebuild_slides:
+                attempt_prompt = (
+                    f"{base_prompt}\n\nPrevious answer had the wrong slide count. "
+                    f"Return a slides array with exactly {slide_count} items."
+                )
+            payload, model = generate_validated(
+                prompt=attempt_prompt,
+                model_cls=LessonMaterialsPayload,
+                saved_model=saved_model,
+                mock_factory=factory,
+            )
+            if not rebuild_slides or len(payload.slides) >= slide_count:
+                break
+            logger.warning(
+                "materials under-delivered slides (%s < %s); retrying",
+                len(payload.slides),
+                slide_count,
+            )
+        assert payload is not None
+
+        existing_slides = list(lesson.get("slides") or [])
+        slides_out: list[dict[str, Any]] | None = None
+        if rebuild_slides:
+            raw_slides = [slide.model_dump() for slide in payload.slides]
+            figures = build_figure_allowlist(list(grounding.get("figures") or []))
+            generated = normalize_deck(
+                raw_slides,
+                slide_count=slide_count,
+                clamp_copy=True,
+                figures=figures,
+                lesson_title=str(
+                    lesson.get("title") or grounding.get("unitTitle") or "Lesson"
+                ),
+                include_as_slide_assets=[
+                    {
+                        "id": str(asset["id"]),
+                        "url": asset["url"],
+                        "name": asset.get("name") or "Upload",
                     }
-                slides = [*teaching, launch]
-            else:
-                slides = teaching
+                    for asset in include_assets
+                ]
+                if replace_teacher or not existing_slides
+                else [],
+            )
+            if len([s for s in generated if not str(s.get("id", "")).startswith("slide-asset-")]) < slide_count:
+                logger.warning(
+                    "normalized deck still short (%s < %s) after retry",
+                    len(generated),
+                    slide_count,
+                )
+            slides_out = lesson_db.merge_slides_preserving_teacher(
+                existing_slides,
+                generated,
+                replace_teacher=replace_teacher,
+            )
 
         with dbmod.connect() as conn:
             lesson_db.touch_lesson_job(conn, job_id=job["id"])
 
-        live_questions: list[dict[str, Any]] = []
-        homework_questions: list[dict[str, Any]] = []
-        if deliverables.get("kahootTest"):
+        live_questions: list[dict[str, Any]] | None = None
+        homework_questions: list[dict[str, Any]] | None = None
+        if rebuild_quiz:
             live_questions = [
                 item.to_storage()
                 for item in generate_live_set(
@@ -175,7 +253,7 @@ class LessonPipeline:
             ]
             with dbmod.connect() as conn:
                 lesson_db.touch_lesson_job(conn, job_id=job["id"])
-        if deliverables.get("homework"):
+        if rebuild_homework:
             homework_questions = [
                 item.to_storage()
                 for item in generate_homework_set(
@@ -192,9 +270,10 @@ class LessonPipeline:
             lesson_db.write_materials(
                 conn,
                 lesson_id=lesson["id"],
-                slides=slides,
+                slides=slides_out,
                 live_questions=live_questions,
                 homework_questions=homework_questions,
+                replace_teacher=replace_teacher,
             )
             lesson_db.finish_lesson_job(
                 conn,

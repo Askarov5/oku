@@ -1,6 +1,10 @@
-import type { QuizItem, QuizChoiceShape } from "./quiz";
+import type { QuizItem } from "./quiz";
+import type { TeachingSlide } from "./slides";
+import { normalizeDeck, normalizeSlide } from "./slides";
 
-export type KahootChoiceShape = QuizChoiceShape;
+/** @deprecated Prefer TeachingSlide from `@/lib/slides`. */
+export type LessonSlide = TeachingSlide;
+export type { TeachingSlide };
 
 export type LessonStage =
   | "setup"
@@ -217,60 +221,6 @@ export interface LessonPlanBlock {
   teacherNote: string;
 }
 
-export type LessonSlideKind =
-  | "concept"
-  | "worked_example"
-  | "uploaded_media"
-  | "quiz_launch";
-
-export interface LessonSlide {
-  id: string;
-  kind: LessonSlideKind;
-  lessonNumber: number;
-  title: string;
-  bullets: string[];
-  formulaOrCallout: string | null;
-  pageRef: string | null;
-  imageUrl: string | null;
-  imageCaption: string | null;
-  speakerNotes: string;
-}
-
-export const slideKindLabel = (kind: LessonSlideKind | string): string => {
-  if (kind === "quiz_launch") return "Quiz";
-  if (kind === "uploaded_media") return "Upload";
-  if (kind === "worked_example") return "Example";
-  return "Concept";
-};
-
-/** @deprecated Prefer QuizItem from `@/lib/quiz`. Kept for gradual migration. */
-export interface KahootChoice {
-  id: string;
-  shape: KahootChoiceShape;
-  text: string;
-  isCorrect: boolean;
-}
-
-/** @deprecated Prefer QuizItem from `@/lib/quiz`. */
-export interface KahootQuestion {
-  id: string;
-  prompt: string;
-  scenarioNote: string | null;
-  timeLimitSec: number;
-  points: number;
-  choices: KahootChoice[];
-  explanation: string;
-}
-
-/** @deprecated Homework is now QuizItem[] with requireExplanation. */
-export interface HomeworkItem {
-  id: string;
-  title: string;
-  prompt: string;
-  expectedMinutes: number;
-  answerGuide: string;
-}
-
 export type { QuizItem };
 
 export interface QuizLeaderboardEntry {
@@ -284,6 +234,22 @@ export interface QuizLeaderboardEntry {
   gradeFiveScale: 2 | 3 | 4 | 5;
   submittedAt: string;
   isSample?: boolean;
+}
+
+/** Rail row. Counts stand in for the slides and questions the list does not send. */
+export interface LessonListItem {
+  id: string;
+  title: string;
+  access: LessonAccess;
+  isSample: boolean;
+  bookTitle: string;
+  amountOfLessons: number;
+  minutesPerLesson: number;
+  stage: LessonStage;
+  slideCount: number;
+  questionCount: number;
+  homeworkCount: number;
+  updatedAt: string;
 }
 
 export interface LessonWorkspace {
@@ -307,6 +273,8 @@ export interface LessonWorkspace {
   attachments: StudioAttachment[];
   planBlocks: LessonPlanBlock[];
   slides: LessonSlide[];
+  /** Textbook figures from grounding, for the figure picker. */
+  figures?: StudioFigure[];
   /** Live / end-of-class quiz items. */
   questions: QuizItem[];
   /** Homework quiz items (auto-graded). */
@@ -314,6 +282,8 @@ export interface LessonWorkspace {
   homeworkLeaderboard?: QuizLeaderboardEntry[];
   leaderboard: QuizLeaderboardEntry[];
   updatedAt: string;
+  /** LiteLLM model last used for plan or materials on this lesson. */
+  generationModel?: string | null;
   jobStatus?: string | null;
   jobError?: string | null;
   dbStage?: string;
@@ -330,13 +300,6 @@ export interface LessonSetupDraft {
   deliverables: LessonDeliverableFlags;
   attachments: StudioAttachment[];
 }
-
-export const CHOICE_SHAPES: readonly KahootChoiceShape[] = [
-  "triangle",
-  "diamond",
-  "circle",
-  "square",
-] as const;
 
 export const defaultAudienceForBook = (book: StudioBookOption): string => {
   if (book.isSchoolTextbook && book.grade !== null) {
@@ -654,156 +617,126 @@ export const buildGeneratedMaterials = (
   const quizCount = resolveQuizCount(workspace.deliverables);
   const homeworkCount = resolveHomeworkCount(workspace.deliverables);
 
-  const uploadedSlides: LessonSlide[] = workspace.attachments
-    .filter((item) => item.includeAsSlide && item.previewUrl)
-    .map((item, idx) => ({
-      id: `slide-upload-${item.id}`,
-      kind: "uploaded_media",
-      lessonNumber: 1,
-      title: item.name.replace(/\.[^.]+$/, ""),
-      bullets: [
-        "Teacher-uploaded visual reference",
-        "Discuss observations with the class before moving to the next slide",
-      ],
-      formulaOrCallout: null,
-      pageRef: workspace.pageRangeLabel,
-      imageUrl: item.previewUrl,
-      imageCaption: `Uploaded material ${idx + 1}: ${item.name}`,
-      speakerNotes:
-        "Walk students through your uploaded visual and tie it back to the textbook section.",
-    }));
-
-  const soccerSlides: LessonSlide[] = [
+  const soccerRaw = [
     {
       id: "slide-1",
-      kind: "concept",
+      layout: "title",
       lessonNumber: 1,
-      title: "Kinetic Energy Through a Soccer Free Kick",
-      bullets: [
-        "A match soccer ball has a mass of only m = 0.45 kg",
-        "Gentle pass (8 m/s) = 14.4 J — easy to trap with your boot",
-        "Pro free kick (32 m/s) = 230.4 J — 16x the energy at 4x the speed!",
-      ],
-      formulaOrCallout: "Ek = 1/2 · m · v²   (measured in Joules, J)",
+      kicker: workspace.pageRangeLabel,
+      title: "Kinetic Energy of a Free Kick",
+      lede: "Why a faster shot hits the goalie's gloves so much harder.",
       pageRef: "p. 42",
-      imageUrl: null,
-      imageCaption: null,
       speakerNotes:
-        "Start with the question before revealing the numbers: why does 4x the speed create 16x the impact on the goalkeeper's hands?",
+        "Ask before revealing numbers: why does 4× speed create 16× impact?",
     },
     {
       id: "slide-2",
-      kind: "concept",
+      layout: "concept",
       lessonNumber: 1,
-      title: "Mass vs. Velocity: Which Matters More?",
-      bullets: [
-        "Doubling mass (2m) -> Kinetic energy doubles (2x Ek)",
-        "Doubling kick speed (2v) -> Kinetic energy quadruples (4x Ek)",
-        "Tripling kick speed (3v) -> Kinetic energy grows ninefold (9x Ek)",
+      title: "Energy through a soccer kick",
+      points: [
+        "Match ball mass is only $m = 0.45$ kg",
+        "Gentle pass (8 m/s) stores 14.4 J",
+        "Pro free kick (32 m/s) stores 230.4 J",
       ],
-      formulaOrCallout:
-        "Always convert grams -> kilograms (450 g = 0.45 kg) and km/h -> m/s (divide by 3.6)",
-      pageRef: "p. 43",
-      imageUrl: null,
-      imageCaption: null,
-      speakerNotes:
-        "Point out the unit trap on p. 43: FIFA broadcasts show shot speed in km/h (e.g. 108 km/h = 30 m/s).",
+      pageRef: "p. 42",
+      speakerNotes: "Connect every number to the soccer ball in their hands.",
     },
     {
       id: "slide-3",
-      kind: "worked_example",
+      layout: "steps",
       lessonNumber: 1,
-      title: "Worked Match Problem: Penalty Shot",
-      bullets: [
-        "Given: ball mass m = 0.40 kg, shot speed v = 25 m/s",
-        "Step 1: Square velocity -> v² = 25 × 25 = 625 m²/s²",
-        "Step 2: Multiply -> Ek = 0.5 × 0.40 × 625 = 125 J",
+      title: "Penalty shot calculation",
+      steps: [
+        "Given: $m = 0.40$ kg, $v = 25$ m/s",
+        "Square velocity: $v^2 = 625$",
+        "Multiply: $E_k = 0.5 \\times 0.40 \\times 625 = 125$ J",
       ],
-      formulaOrCallout:
-        "Work-Energy Link: The striker's foot did 125 J of net work on the stationary ball.",
+      formula: "E_k = \\tfrac{1}{2} m v^2",
       pageRef: "p. 44",
-      imageUrl: null,
-      imageCaption: null,
-      speakerNotes:
-        "Cover Step 2 first and give students 30 seconds to calculate 0.2 * 625 in their notebooks.",
+      speakerNotes: "Give 30 seconds for 0.2 × 625 before revealing.",
+    },
+    {
+      id: "slide-4",
+      layout: "compare",
+      lessonNumber: 1,
+      title: "Mass vs velocity",
+      left: {
+        label: "Double mass",
+        points: ["Energy doubles", "Linear effect"],
+      },
+      right: {
+        label: "Double speed",
+        points: ["Energy quadruples", "Squared effect"],
+      },
+      pageRef: "p. 43",
+      speakerNotes: "Ask which change a striker should chase.",
+    },
+    {
+      id: "slide-5",
+      layout: "statement",
+      lessonNumber: 1,
+      sentence: "Kick speed matters far more than ball mass.",
+      formula: "E_k \\propto v^2",
+      pageRef: null,
+      speakerNotes: "Leave this on screen while students open the quiz.",
     },
   ];
 
-  const planSlides: LessonSlide[] = workspace.planBlocks.map((block, index) => ({
-    id: `slide-gen-${index + 1}`,
-    kind: index === workspace.planBlocks.length - 1 ? "worked_example" : "concept",
-    lessonNumber: block.lessonNumber,
-    title: block.title,
-    bullets: block.explanation
+  const planRaw = workspace.planBlocks.map((block, index) => {
+    const points = block.explanation
       .split(/(?<=\.)\s+/)
       .filter(Boolean)
-      .slice(0, 3),
-    formulaOrCallout: workspace.creativeAngle.trim()
-      ? `Angle: ${workspace.creativeAngle.trim()}`
-      : `Textbook reference: ${workspace.pageRangeLabel}`,
-    pageRef: block.pageRef,
-    imageUrl: null,
-    imageCaption: null,
-    speakerNotes: block.teacherNote,
-  }));
-
-  const teachingPool: LessonSlide[] = soccer
-    ? [...soccerSlides, ...planSlides.filter((slide) => !soccerSlides.some((s) => s.title === slide.title))]
-    : planSlides;
-
-  const teachingSlides: LessonSlide[] = Array.from(
-    { length: slideCount },
-    (_, index) => {
-      const existing = teachingPool[index];
-      if (existing) return { ...existing, id: `slide-gen-${index + 1}` };
-      const block = workspace.planBlocks[index % Math.max(1, workspace.planBlocks.length)];
+      .slice(0, 3);
+    if (index === 0) {
       return {
         id: `slide-gen-${index + 1}`,
-        kind: index === slideCount - 1 ? "worked_example" : "concept",
-        lessonNumber: block?.lessonNumber ?? 1,
-        title: block?.title ?? `${workspace.unitTitle} · part ${index + 1}`,
-        bullets: block?.explanation
-          ? block.explanation
-              .split(/(?<=\.)\s+/)
-              .filter(Boolean)
-              .slice(0, 3)
-          : [`Key idea ${index + 1} from ${workspace.unitTitle}`],
-        formulaOrCallout: workspace.creativeAngle.trim()
-          ? `Angle: ${workspace.creativeAngle.trim()}`
-          : `Textbook reference: ${workspace.pageRangeLabel}`,
-        pageRef: block?.pageRef ?? workspace.pageRangeLabel,
-        imageUrl: null,
-        imageCaption: null,
-        speakerNotes: block?.teacherNote ?? "Stay close to the textbook pages.",
+        layout: "title",
+        lessonNumber: block.lessonNumber,
+        kicker: block.pageRef ?? workspace.pageRangeLabel,
+        title: block.title,
+        lede: points[0] ?? workspace.unitTitle,
+        pageRef: block.pageRef,
+        speakerNotes: block.teacherNote,
       };
-    },
-  );
-
-  const quizLaunchSlide: LessonSlide = {
-    id: "slide-quiz-launch",
-    kind: "quiz_launch",
-    lessonNumber: 1,
-    title: "Live Check: Scan or Open Link to Play",
-    bullets: [
-      "Open the link on your phone and enter your name (no account needed)",
-      "Answer fast and accurately to build your streak bonus",
-      "Auto-graded instantly on the 5-point scale (2–5)",
-    ],
-    formulaOrCallout: `/play/${workspace.shareCode}`,
-    pageRef: null,
-    imageUrl: null,
-    imageCaption: null,
-    speakerNotes:
-      "Give everyone 30 seconds to open the link, then watch live completions roll into the Leaderboard tab.",
-  };
+    }
+    if (index === workspace.planBlocks.length - 1) {
+      return {
+        id: `slide-gen-${index + 1}`,
+        layout: "statement",
+        lessonNumber: block.lessonNumber,
+        sentence: points[0] ?? block.title,
+        formula: null,
+        pageRef: block.pageRef,
+        speakerNotes: block.teacherNote,
+      };
+    }
+    return {
+      id: `slide-gen-${index + 1}`,
+      layout: index % 2 === 0 ? "steps" : "concept",
+      lessonNumber: block.lessonNumber,
+      title: block.title,
+      points,
+      steps: points,
+      formula: null,
+      pageRef: block.pageRef,
+      speakerNotes: block.teacherNote,
+    };
+  });
 
   const slides = workspace.deliverables.slides
-    ? [
-        ...teachingSlides.slice(0, Math.min(2, teachingSlides.length)),
-        ...uploadedSlides,
-        ...teachingSlides.slice(Math.min(2, teachingSlides.length)),
-        ...(workspace.deliverables.kahootTest ? [quizLaunchSlide] : []),
-      ]
+    ? normalizeDeck(soccer ? soccerRaw : planRaw, {
+        clampCopy: false,
+        slideCount,
+        lessonTitle: workspace.unitTitle,
+        includeAsSlideAssets: workspace.attachments
+          .filter((item) => item.includeAsSlide && item.previewUrl)
+          .map((item) => ({
+            id: item.id,
+            url: item.previewUrl!,
+            name: item.name,
+          })),
+      })
     : [];
 
   const questionsPool: QuizItem[] = workspace.deliverables.kahootTest
@@ -1211,9 +1144,16 @@ export const createPrebuiltSoccerLesson = (): LessonWorkspace => {
 const STORAGE_KEY = "oku-lesson-studio-v1";
 
 const normalizeStoredLesson = (item: LessonWorkspace): LessonWorkspace => {
+  const slides = Array.isArray(item.slides)
+    ? (item.slides as unknown[])
+        .map((raw) => normalizeSlide(raw, { clampCopy: false }))
+        .filter((slide): slide is TeachingSlide => slide !== null)
+    : [];
   const withAccess: LessonWorkspace = {
     ...item,
     access: item.access ?? (item.isSample ? "public" : "draft"),
+    slides,
+    figures: item.figures ?? [],
   };
   if (item.id !== "lesson-soccer-kinetic") {
     return withAccess;

@@ -4,27 +4,17 @@ import { Button, Card, Notice, fieldClass } from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
 import type { FormEvent, ReactElement } from "react";
 import { useEffect, useState } from "react";
+import { ModelSelect } from "@/components/model-select";
 import {
   EXTRACTION_MODEL_ENDPOINT,
   modelLabel,
-  providerLabel,
-  PROVIDERS,
 } from "@/lib/extraction-model";
 import type {
   ExtractionModelResponse,
   ModelOption,
-  ProviderId,
 } from "@/lib/extraction-model";
 
 const ENDPOINT = EXTRACTION_MODEL_ENDPOINT;
-
-const groupsFor = (
-  options: ModelOption[],
-): Array<{ provider: ProviderId; options: ModelOption[] }> =>
-  PROVIDERS.flatMap((provider) => {
-    const group = options.filter((option) => option.provider === provider);
-    return group.length === 0 ? [] : [{ provider, options: group }];
-  });
 
 type LoadState = "loading" | "ready" | "failed";
 
@@ -112,44 +102,19 @@ export const ExtractionModelCard = ({
         </Notice>
       ) : (
         <form className="mt-4 grid gap-4" onSubmit={onSave}>
-          <label className="block text-sm">
-            Model
-            <select
-              className={`${fieldClass} mt-1 font-mono`}
-              value={chosen}
-              onChange={(event) => {
-                setChosen(event.target.value);
-                setMessage(null);
-              }}
-              disabled={state === "loading" || busy}
-              required
-            >
-              {state === "loading" ? <option value="">Loading…</option> : null}
-              {state === "ready" && saved === null ? (
-                <option value="" disabled>
-                  Choose a model
-                </option>
-              ) : null}
-              {groupsFor(options).map((group) => (
-                <optgroup
-                  key={group.provider}
-                  label={providerLabel(group.provider)}
-                >
-                  {group.options.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          {state === "ready" && !listed ? (
-            <Notice>
-              Google&apos;s model list could not be loaded, so only a few known
-              models are shown.
-            </Notice>
-          ) : null}
+          <ModelSelect
+            options={options}
+            value={chosen}
+            loading={state === "loading"}
+            listed={listed}
+            disabled={busy}
+            requireChoice={state === "ready" && saved === null}
+            selectClassName={`${fieldClass} mt-1 font-mono`}
+            onChange={(next) => {
+              setChosen(next);
+              setMessage(null);
+            }}
+          />
           {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
           <div>
             <Button

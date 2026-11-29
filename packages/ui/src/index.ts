@@ -35,8 +35,16 @@ export {
   UploadIcon,
 } from "./icons";
 export type { IconProps } from "./icons";
+export { HelpMark } from "./help-mark";
+export type { HelpMarkProps } from "./help-mark";
+export { LabeledField } from "./labeled-field";
+export type { LabeledFieldProps } from "./labeled-field";
 export { Notice } from "./notice";
 export type { NoticeProps, NoticeState, NoticeTone } from "./notice";
+export { SaveButton } from "./save-button";
+export type { SaveButtonProps } from "./save-button";
+export { SegmentedTabs } from "./segmented-tabs";
+export type { SegmentedTabItem, SegmentedTabsProps } from "./segmented-tabs";
 export { StatusPill } from "./status-pill";
 export type { StatusPillProps, StatusTone } from "./status-pill";
 export { ThemeShell } from "./theme-shell";

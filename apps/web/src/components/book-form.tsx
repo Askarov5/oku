@@ -6,10 +6,18 @@ import {
   resolvePageRoles,
 } from "@oku/shared-types";
 import type { SpecialPageRole } from "@oku/shared-types";
-import { Button, Card, ChevronDownIcon, Notice, fieldClass } from "@oku/ui";
+import {
+  Button,
+  Card,
+  ChevronDownIcon,
+  HelpMark,
+  LabeledField,
+  Notice,
+  fieldClass,
+} from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
-import { cloneElement, isValidElement } from "react";
-import type { FormEvent, ReactElement, ReactNode } from "react";
+import dynamic from "next/dynamic";
+import type { FormEvent, ReactElement } from "react";
 import {
   useCallback,
   useEffect,
@@ -18,7 +26,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { PdfPreview } from "@/components/pdf-preview";
 import type { PdfPreviewResult } from "@/components/pdf-preview";
 import type { Category, LibraryBook } from "@/lib/catalog";
 import { SCHOOL_GRADES } from "@/lib/catalog";
@@ -28,121 +35,12 @@ import {
   roleForPreviewPage,
 } from "@/lib/book-page-range";
 
+const PdfPreview = dynamic(
+  () => import("@/components/pdf-preview").then((mod) => mod.PdfPreview),
+  { ssr: false },
+);
+
 const FIELD = `${fieldClass} mt-1`;
-
-interface FieldHintProps {
-  /** Name of the field, used in the button’s accessible name. */
-  label: string;
-  /** Id of the note. The field points aria-describedby at it. */
-  tooltipId: string;
-  children: string;
-}
-
-/**
- * A “?” beside a label. Hover and keyboard focus open the note. A tap pins it
- * until the next tap outside, because a phone cannot hover. Escape hides it
- * and leaves focus where it is. A coarse pointer gets a 44px target; a mouse
- * gets 24px.
- */
-const FieldHint = ({
-  label,
-  tooltipId,
-  children,
-}: FieldHintProps): ReactElement => {
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [above, setAbove] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const [hot, setHot] = useState(false);
-  const [suppressed, setSuppressed] = useState(false);
-  const place = (): void => {
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setAbove(window.innerHeight - rect.bottom < 168);
-  };
-  useEffect(() => {
-    if (!pinned) return;
-    const close = (event: PointerEvent): void => {
-      const target = event.target;
-      if (target instanceof Node && rootRef.current?.contains(target)) return;
-      setPinned(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [pinned]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
-      const button = buttonRef.current;
-      if (!button) return;
-      const open = pinned || hot || document.activeElement === button;
-      if (!open) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setPinned(false);
-      setSuppressed(true);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [pinned, hot]);
-  return (
-    <span
-      ref={rootRef}
-      className="group/hint relative inline-flex shrink-0"
-      onPointerEnter={() => {
-        setHot(true);
-        place();
-      }}
-      onPointerLeave={() => {
-        setHot(false);
-        if (document.activeElement !== buttonRef.current) {
-          setSuppressed(false);
-        }
-      }}
-    >
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={`About ${label}`}
-        aria-describedby={tooltipId}
-        aria-expanded={pinned}
-        className="inline-flex size-6 items-center justify-center rounded-full border border-[var(--border-control)] text-xs leading-none text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] coarse:size-11"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          place();
-          setSuppressed(false);
-          setPinned((open) => !open);
-        }}
-        onFocus={() => {
-          setSuppressed(false);
-          place();
-        }}
-        onBlur={() => setSuppressed(false)}
-      >
-        <span aria-hidden="true">?</span>
-      </button>
-      <span id={tooltipId} className="sr-only">
-        {children}
-      </span>
-      <span
-        role="tooltip"
-        aria-hidden="true"
-        className={`absolute right-0 z-30 ${above ? "bottom-full pb-1" : "top-full pt-1"} ${
-          suppressed
-            ? "invisible"
-            : pinned
-              ? "visible"
-              : "invisible group-hover/hint:visible group-focus-within/hint:visible"
-        }`}
-      >
-        <span className="block w-64 max-w-[calc(100vw-3rem)] rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left text-xs font-normal leading-5 text-[var(--text-primary)]">
-          {children}
-        </span>
-      </span>
-    </span>
-  );
-};
 
 const FieldName = ({
   label,
@@ -155,51 +53,11 @@ const FieldName = ({
 }): ReactElement => (
   <span className="flex items-center justify-between gap-2">
     <span>{label}</span>
-    <FieldHint label={label} tooltipId={tooltipId}>
+    <HelpMark label={label} tooltipId={tooltipId}>
       {hint}
-    </FieldHint>
+    </HelpMark>
   </span>
 );
-
-const LabeledField = ({
-  label,
-  hint,
-  children,
-  className = "",
-}: {
-  label: string;
-  /** Shown beside the label only when it adds a rule the label does not already state. */
-  hint?: string;
-  children: ReactNode;
-  className?: string;
-}): ReactElement => {
-  const fieldId = useId();
-  const hintId = useId();
-  const control = isValidElement<{
-    id?: string;
-    "aria-describedby"?: string;
-  }>(children)
-    ? cloneElement(
-        children,
-        hint
-          ? { id: fieldId, "aria-describedby": hintId }
-          : { id: fieldId },
-      )
-    : children;
-  return (
-    <div className={`text-sm ${className}`}>
-      <span className="flex items-center justify-between gap-2">
-        <label htmlFor={fieldId}>{label}</label>
-        {hint ? (
-          <FieldHint label={label} tooltipId={hintId}>
-            {hint}
-          </FieldHint>
-        ) : null}
-      </span>
-      {control}
-    </div>
-  );
-};
 
 /** Fields shared by a new upload and an edit of a book already on the shelf. */
 export interface BookFormInitial {
@@ -549,9 +407,9 @@ export const BookForm = ({
             />
             School textbook
           </label>
-          <FieldHint label="School textbook" tooltipId={schoolHintId}>
+          <HelpMark label="School textbook" tooltipId={schoolHintId}>
             Turn on when this book is written for a school grade. A grade field appears so it can be filed with that year.
-          </FieldHint>
+          </HelpMark>
         </div>
         {schoolTextbook ? (
           <LabeledField label="Grade">
@@ -675,9 +533,9 @@ export const BookForm = ({
               </div>
             </details>
             <span className="absolute right-3 top-2">
-              <FieldHint label="Page roles" tooltipId={rolesHintId}>
+              <HelpMark label="Page roles" tooltipId={rolesHintId}>
                 Optional. Name special pages so they are read with their own instructions before the lessons. Every field accepts a list, a range, or an array of page numbers, such as 1, 2, 222-223, or [248, 249]. Leave every field blank to digitize the body in one pass.
-              </FieldHint>
+              </HelpMark>
             </span>
             </div>
             <LabeledField

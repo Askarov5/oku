@@ -84,61 +84,96 @@ def mock_materials(
     deliverables: dict[str, Any],
     share_code: str,
 ) -> LessonMaterialsPayload:
+    del share_code
     from app.lesson_prompts import resolve_slide_count
+    from app.slide_normalize import normalize_deck
 
     unit = grounding.get("unitTitle") or "Unit"
     page_ref = grounding.get("pageRangeLabel") or None
-    payload: dict[str, Any] = {"slides": []}
-    if deliverables.get("slides"):
-        slide_count = resolve_slide_count(deliverables)
-        teaching: list[dict[str, Any]] = []
-        for index in range(slide_count):
-            block = plan_blocks[index] if index < len(plan_blocks) else None
-            title = (
-                block["title"]
-                if block and block.get("title")
-                else (unit if index == 0 else f"Concept {index + 1}")
-            )
-            bullets = (
-                [block["explanation"]]
-                if block and block.get("explanation")
-                else [grounding.get("summary") or "Open the unit."]
-            )
-            teaching.append(
+    if not deliverables.get("slides"):
+        return LessonMaterialsPayload.model_validate({"slides": []})
+
+    slide_count = resolve_slide_count(deliverables)
+    raw: list[dict[str, Any]] = []
+    for index in range(slide_count):
+        block = plan_blocks[index] if index < len(plan_blocks) else None
+        title = (
+            block["title"]
+            if block and block.get("title")
+            else (unit if index == 0 else f"Concept {index + 1}")
+        )
+        explanation = (
+            block["explanation"]
+            if block and block.get("explanation")
+            else grounding.get("summary") or "Open the unit."
+        )
+        note = (
+            block.get("teacherNote")
+            if block and block.get("teacherNote")
+            else "Stay close to the unit text."
+        )
+        lesson_number = int(block.get("lessonNumber") or 1) if block else 1
+        block_page = (block.get("pageRef") if block else None) or page_ref
+        parts = [part.strip() for part in explanation.split(".") if part.strip()]
+
+        if index == 0:
+            raw.append(
                 {
                     "id": f"slide-{index + 1}",
-                    "kind": "worked_example" if index == slide_count - 1 and slide_count > 1 else "concept",
-                    "lessonNumber": int(block.get("lessonNumber") or 1) if block else 1,
+                    "layout": "title",
+                    "lessonNumber": lesson_number,
+                    "kicker": block_page or "",
                     "title": title,
-                    "bullets": bullets[:3],
-                    "formulaOrCallout": None,
-                    "pageRef": (block.get("pageRef") if block else None) or page_ref,
-                    "imageUrl": None,
-                    "imageCaption": None,
-                    "speakerNotes": (
-                        block.get("teacherNote")
-                        if block and block.get("teacherNote")
-                        else "Stay close to the unit text."
-                    ),
+                    "lede": parts[0] if parts else explanation,
+                    "pageRef": block_page,
+                    "speakerNotes": note,
                 }
             )
-        payload["slides"] = teaching
-        if deliverables.get("kahootTest"):
-            payload["slides"].append(
+        elif index == slide_count - 1:
+            raw.append(
                 {
-                    "id": "slide-quiz",
-                    "kind": "quiz_launch",
-                    "lessonNumber": 1,
-                    "title": "Quiz check",
-                    "bullets": [f"Open /play/{share_code}"],
-                    "formulaOrCallout": None,
-                    "pageRef": None,
-                    "imageUrl": None,
-                    "imageCaption": None,
-                    "speakerNotes": "Students join on their own devices.",
+                    "id": f"slide-{index + 1}",
+                    "layout": "statement",
+                    "lessonNumber": lesson_number,
+                    "sentence": parts[0] if parts else title,
+                    "formula": None,
+                    "pageRef": block_page,
+                    "speakerNotes": note,
                 }
             )
-    return LessonMaterialsPayload.model_validate(payload)
+        elif index % 2 == 1:
+            raw.append(
+                {
+                    "id": f"slide-{index + 1}",
+                    "layout": "concept",
+                    "lessonNumber": lesson_number,
+                    "title": title,
+                    "points": parts[:3] or [explanation],
+                    "pageRef": block_page,
+                    "speakerNotes": note,
+                }
+            )
+        else:
+            raw.append(
+                {
+                    "id": f"slide-{index + 1}",
+                    "layout": "steps",
+                    "lessonNumber": lesson_number,
+                    "title": title,
+                    "steps": parts[:3] or [explanation],
+                    "formula": None,
+                    "pageRef": block_page,
+                    "speakerNotes": note,
+                }
+            )
+
+    slides = normalize_deck(
+        raw,
+        slide_count=slide_count,
+        clamp_copy=True,
+        lesson_title=unit,
+    )
+    return LessonMaterialsPayload.model_validate({"slides": slides})
 
 
 def _complete_json(prompt: str, *, model: str) -> str:

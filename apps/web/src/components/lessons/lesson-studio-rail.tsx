@@ -4,13 +4,13 @@ import Link from "next/link";
 import type { ReactElement } from "react";
 import { PlusIcon } from "@/components/lessons/lesson-icons";
 import type {
+  LessonListItem,
   StudioWorkflowStage,
-  LessonWorkspace,
 } from "@/lib/lesson-studio";
 import { accessLabel, isStudioOpened } from "@/lib/lesson-studio";
 
 interface LessonStudioRailProps {
-  lessons: LessonWorkspace[];
+  lessons: LessonListItem[];
   activeLessonId: string | null;
   currentStage: StudioWorkflowStage;
   canJumpToPlan: boolean;
@@ -33,11 +33,11 @@ const ROW_ACTIVE =
 const ROW_DISABLED =
   "cursor-not-allowed text-[var(--text-on-rail-muted)] opacity-55";
 
-const lessonRailHint = (lesson: LessonWorkspace): string => {
+const lessonRailHint = (lesson: LessonListItem): string => {
   const hasMaterials =
-    lesson.slides.length > 0 ||
-    lesson.questions.length > 0 ||
-    lesson.homework.length > 0;
+    lesson.slideCount > 0 ||
+    lesson.questionCount > 0 ||
+    lesson.homeworkCount > 0;
   if (lesson.stage === "review_plan" || lesson.stage === "generating_plan") {
     return "Plan draft";
   }
@@ -48,7 +48,7 @@ const lessonRailHint = (lesson: LessonWorkspace): string => {
     return "Preview ready";
   }
   if (hasMaterials) {
-    return `${lesson.slides.length} slides · ${lesson.questions.length} Qs`;
+    return `${lesson.slideCount} slides · ${lesson.questionCount} Qs`;
   }
   return "Plan draft";
 };

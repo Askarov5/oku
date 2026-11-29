@@ -24,6 +24,7 @@ export interface QuizQuestionRow {
   requireExplanation: boolean;
   spec: QuizSpecJson;
   answerKey: QuizAnswerKeyJson;
+  source?: "generated" | "teacher";
 }
 
 export const stampChoiceShapes = (choices: QuizChoice[]): QuizChoice[] =>
@@ -42,6 +43,7 @@ export const splitItemForStorage = (
   timeLimitSec: number;
   points: number;
   requireExplanation: boolean;
+  source: "generated" | "teacher";
   spec: QuizSpecJson;
   answerKey: QuizAnswerKeyJson;
 } => {
@@ -53,6 +55,9 @@ export const splitItemForStorage = (
     timeLimitSec: item.timeLimitSec,
     points: item.points,
     requireExplanation: item.requireExplanation,
+    source: (item.source === "teacher" ? "teacher" : "generated") as
+      | "generated"
+      | "teacher",
   };
 
   switch (item.kind) {
@@ -125,6 +130,9 @@ export const rowToQuizItem = (
     timeLimitSec: row.timeLimitSec || DEFAULT_TIME_LIMITS[row.kind],
     points: row.points || DEFAULT_POINTS,
     requireExplanation: row.requireExplanation,
+    source: (row.source === "teacher" ? "teacher" : "generated") as
+      | "generated"
+      | "teacher",
   };
 
   const withAnswer = <T extends object>(answer: T): T | undefined =>

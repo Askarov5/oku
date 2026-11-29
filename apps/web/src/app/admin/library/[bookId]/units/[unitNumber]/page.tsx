@@ -1,25 +1,33 @@
 "use client";
 
 import {
-  Button,
   Card,
   ChevronLeftIcon,
   ChevronRightIcon,
-  Notice,
   StatusPill,
   buttonClasses,
 } from "@oku/ui";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import type { UnitBlock } from "@oku/shared-types";
 import type { ReactElement } from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AdminGate } from "@/components/admin-gate";
+import { LibraryBackLink } from "@/components/library-back-link";
+import { LibraryLoadState } from "@/components/library-load-state";
 import { UnitBody } from "@/components/unit-body";
 import { unitHref, unitRangeLabel, useBookOutline } from "@/lib/book-outline";
 import { useBookDetail } from "@/lib/use-book-detail";
 
-const BACK =
-  "inline-flex items-center gap-1 text-sm text-[var(--text-secondary)] hover:text-[var(--accent-ink)] coarse:min-h-[44px]";
+interface UnitReading {
+  header: {
+    level: number;
+    title: string;
+    pageStart: number;
+    pageEnd: number;
+  };
+  body: UnitBlock[];
+}
 
 const TITLE_CLASS = [
   "",
@@ -59,7 +67,60 @@ const UnitRoute = (): ReactElement => {
   const { data, failed, refresh } = useBookDetail(bookId);
   const outline = useBookOutline(data);
   const unit = outline?.units[index] ?? null;
-  const ready = unit !== null;
+  const [reading, setReading] = useState<UnitReading | null>(null);
+  const [missingUnit, setMissingUnit] = useState(false);
+  const [bodyFailed, setBodyFailed] = useState(false);
+  const [bodyAttempt, setBodyAttempt] = useState(0);
+  const header = unit?.header ?? reading?.header ?? null;
+  const body = reading?.body ?? null;
+  const knownMissing = missingUnit || (outline !== null && unit === null);
+  const ready = body !== null;
+
+  useEffect(() => {
+    let active = true;
+    setReading(null);
+    setMissingUnit(false);
+    setBodyFailed(false);
+    const load = async (): Promise<void> => {
+      try {
+        const response = await fetch(
+          `/api/admin/books/${bookId}/units/${index + 1}`,
+        );
+        if (!active) {
+          return;
+        }
+        if (response.status === 404) {
+          const json = (await response.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          if (json?.error === "unit not found") {
+            setMissingUnit(true);
+            return;
+          }
+          setBodyFailed(true);
+          return;
+        }
+        if (!response.ok) {
+          setBodyFailed(true);
+          return;
+        }
+        const json = (await response.json()) as { unit?: UnitReading };
+        if (!json.unit) {
+          setBodyFailed(true);
+          return;
+        }
+        setReading(json.unit);
+      } catch {
+        if (active) {
+          setBodyFailed(true);
+        }
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [bookId, index, bodyAttempt]);
 
   // The body arrives after the first paint, so "open page 42" has to be honoured here.
   useEffect(() => {
@@ -83,49 +144,47 @@ const UnitRoute = (): ReactElement => {
 
   return (
     <AdminGate>
-      {!data || !outline ? (
-        failed ? (
-          <div className="flex flex-col items-start gap-3">
-            <Notice tone="error">Failed to load book</Notice>
-            <Button variant="ghost" onClick={() => void refresh()}>
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <p className="text-[var(--text-secondary)]">Loading unit…</p>
-        )
-      ) : !unit ? (
+      {knownMissing && data ? (
         <div>
-          <Link href={bookHref} className={BACK}>
-            <ChevronLeftIcon />
-            {data.book.title}
-          </Link>
+          <LibraryBackLink href={bookHref}>{data.book.title}</LibraryBackLink>
           <p className="mt-4 text-[var(--text-secondary)]">
             This book has no unit {params.unitNumber}.
           </p>
         </div>
+      ) : !header ? (
+        failed ? (
+          <LibraryLoadState
+            loadingLabel="Loading unit…"
+            error="Failed to load book"
+            onRetry={() => void refresh()}
+          />
+        ) : (
+          <LibraryLoadState loadingLabel="Loading unit…" />
+        )
       ) : (
         <div>
           <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
-              <Link href={bookHref} className={BACK}>
-                <ChevronLeftIcon />
-                {data.book.title}
-              </Link>
-              <UnitTitle level={unit.header.level} title={unit.header.title} />
+              <LibraryBackLink href={bookHref}>
+                {data?.book.title ?? "Book"}
+              </LibraryBackLink>
+              <UnitTitle level={header.level} title={header.title} />
               <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
                 <span>
-                  Unit {index + 1} of {outline.units.length}
+                  Unit {index + 1}
+                  {outline ? ` of ${outline.units.length}` : ""}
                 </span>
-                <span>
-                  {unitRangeLabel(outline, unit.header)}
-                </span>
-                <StatusPill
-                  status={data.book.status}
-                  label={
-                    data.book.status === "published" ? "published" : "not published"
-                  }
-                />
+                {outline && unit ? (
+                  <span>{unitRangeLabel(outline, unit.header)}</span>
+                ) : null}
+                {data ? (
+                  <StatusPill
+                    status={data.book.status}
+                    label={
+                      data.book.status === "published" ? "published" : "not published"
+                    }
+                  />
+                ) : null}
               </p>
             </div>
             <Link
@@ -137,11 +196,19 @@ const UnitRoute = (): ReactElement => {
           </header>
 
           <Card padded={false} className="px-4 py-2 sm:px-10 sm:py-6">
-            <article lang={data.book.language}>
-              {unit.body.some((block) => block.type !== "page_anchor") ? (
+            <article lang={data?.book.language}>
+              {bodyFailed ? (
+                <LibraryLoadState
+                  className="py-4"
+                  error="This unit could not be loaded."
+                  onRetry={() => setBodyAttempt((value) => value + 1)}
+                />
+              ) : !body ? (
+                <LibraryLoadState className="py-4 text-sm" loadingLabel="Loading unit…" />
+              ) : body.some((block) => block.type !== "page_anchor") ? (
                 <UnitBody
-                  body={unit.body}
-                  headingLevel={unit.header.level}
+                  body={body}
+                  headingLevel={header.level}
                   pageHref={(pageNumber) => `${bookHref}/pages/${pageNumber}`}
                 />
               ) : (

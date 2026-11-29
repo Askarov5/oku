@@ -32,15 +32,12 @@ export const SourcePdfPage = ({
 
   useEffect(() => {
     let stale = false;
-    let opened: OpenedPdf | null = null;
     setStatus("reading");
 
     const show = async (): Promise<void> => {
       try {
-        opened = await openPdfUrl(url);
+        const opened: OpenedPdf = await openPdfUrl(url);
         if (stale) {
-          opened.close();
-          opened = null;
           return;
         }
         if (pageNumber < 1 || pageNumber > opened.pageCount) {
@@ -73,8 +70,6 @@ export const SourcePdfPage = ({
 
     return () => {
       stale = true;
-      opened?.close();
-      opened = null;
     };
   }, [url, pageNumber, width]);
 
