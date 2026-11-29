@@ -21,8 +21,8 @@ This Next.js version differs from older App Router training data. Before using a
 ## How to change the code
 
 - Read the file you will edit and one nearby caller or test before writing. Match the style already in that folder.
-- TypeScript only, with `interface` for object shapes. The base config is strict and has `noUncheckedIndexedAccess`.
-- React components are functions, written in ES6. Styles in the Next.js app are Tailwind classes. Reuse `@oku/ui` before adding a new primitive.
+- TypeScript only. The base config is strict and has `noUncheckedIndexedAccess`. Object shapes are named `interface`s; see [Data and reusable UI](#data-and-reusable-ui).
+- React components are functions, written in ES6, and return `ReactElement`. Styles in the Next.js app are Tailwind classes. Compose `@oku/ui` (`Card`, `Button`, `StatusPill`, `Notice`, `SegmentedTabs`) before adding markup that repeats those patterns.
 - Keep the change to the request. Do not refactor, rename, or restyle neighboring code as a side effect.
 - A behavior change ships with a test that locks that behavior. A pure refactor keeps the existing tests passing and adds a test only where coverage was missing for the code you touched.
 - Comments explain a non-obvious constraint. Do not narrate the change.
@@ -38,6 +38,56 @@ The page and block JSON is shared by TypeScript and Python. A change to that sha
 - the shared fixture both sides parse (`packages/shared-types/fixtures/`)
 
 Database shape changes go through `packages/db` (`pnpm db:generate`, then `pnpm db:migrate`). Do not hand-edit a migration that has already been applied.
+
+## Data and reusable UI
+
+Every value that crosses a function, component, or module boundary has a named interface in the file that owns it. Props are `ComponentNameProps`. A collection item is its own interface, and the component receives that array as data. A closed set of strings stays a `type` alias (`ButtonVariant`, `NoticeTone`) because an interface cannot express it. Export the interface from the same module as the component, and re-export it from `packages/ui/src/index.ts` when the component lives in `@oku/ui`.
+
+Domain data is plain and serializable (`id`, `title`, `status`). Use `ReactNode` only for a real visual slot such as an icon. Put a shape that two screens share in `apps/web/src/lib` or `packages/shared-types`, not inside a component file. On the worker, the same payload is a Pydantic model.
+
+Presentational components receive data and callbacks. They do not fetch, and they do not hardcode the rows they render. A list maps `items` and renders one item component. The empty state is the same component when `items` is empty. A card is `Card` from `@oku/ui`; the screen passes the content as children or as structured props.
+
+A primitive that a second screen needs (list shell, card variant, field) goes in `packages/ui` and is exported from `src/index.ts`. A composite that only one feature uses stays in `apps/web/src/components` and still takes a typed `items` array.
+
+```tsx
+export interface BookCardData {
+  id: string;
+  title: string;
+  status: string;
+}
+
+export interface BookCardProps {
+  book: BookCardData;
+  onOpen: (id: string) => void;
+}
+
+export const BookCard = ({ book, onOpen }: BookCardProps): ReactElement => (
+  <Card>
+    <h2>{book.title}</h2>
+    <StatusPill>{book.status}</StatusPill>
+    <Button type="button" onClick={() => onOpen(book.id)}>
+      Open
+    </Button>
+  </Card>
+);
+
+export interface BookListProps {
+  books: BookCardData[];
+  onOpen: (id: string) => void;
+}
+
+export const BookList = ({ books, onOpen }: BookListProps): ReactElement => (
+  <ul>
+    {books.map((book) => (
+      <li key={book.id}>
+        <BookCard book={book} onOpen={onOpen} />
+      </li>
+    ))}
+  </ul>
+);
+```
+
+`SegmentedTabs` in `packages/ui` is the live version of this: `SegmentedTabItem` plus `items: SegmentedTabItem[]`.
 
 ## Tests
 
