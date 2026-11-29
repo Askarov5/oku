@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type {
   LessonGenerateChoice,
   LessonGenerateMode,
@@ -265,39 +265,40 @@ export const useStudioGeneration = ({
     });
   };
 
+  const applyPolledLesson = useEffectEvent((lesson: LessonWorkspace): void => {
+    onUpsertLesson(lesson);
+    if (lesson.stage === "studio" || lesson.dbStage === "studio") {
+      onOpenPreviewFromLesson(lesson);
+      return;
+    }
+    if (lesson.stage === "review_plan" || lesson.dbStage === "review_plan") {
+      onSetStudioNotice(null);
+      onSetWorkflowOverride("review_plan");
+    }
+    if (lesson.stage === "failed" || lesson.dbStage === "failed") {
+      onSetStudioNotice(lesson.jobError ?? "Generation failed");
+    }
+  });
+
+  const pollingLessonId = activeWorkspace?.id;
+  const softPoll =
+    (activeWorkspace?.stage === "generating_materials" ||
+      activeWorkspace?.stage === "generating_plan") &&
+    !generatingMaterials &&
+    !generatingPlan;
+
   /** If the active poll gave up early, keep soft-polling until materials land. */
   useEffect(() => {
-    if (!activeWorkspace) return;
-    const waiting =
-      activeWorkspace.stage === "generating_materials" ||
-      activeWorkspace.stage === "generating_plan";
-    if (!waiting || generatingMaterials || generatingPlan) return;
+    if (!pollingLessonId || !softPoll) return;
 
     let alive = true;
     const sync = async (): Promise<void> => {
       try {
-        const res = await fetch(`/api/lessons/${activeWorkspace.id}`);
+        const res = await fetch(`/api/lessons/${pollingLessonId}`);
         if (!res.ok || !alive) return;
         const data = (await res.json()) as { lesson?: LessonWorkspace };
         if (!alive || !data.lesson) return;
-        onUpsertLesson(data.lesson);
-        if (
-          data.lesson.stage === "studio" ||
-          data.lesson.dbStage === "studio"
-        ) {
-          onOpenPreviewFromLesson(data.lesson);
-          return;
-        }
-        if (
-          data.lesson.stage === "review_plan" ||
-          data.lesson.dbStage === "review_plan"
-        ) {
-          onSetStudioNotice(null);
-          onSetWorkflowOverride("review_plan");
-        }
-        if (data.lesson.stage === "failed" || data.lesson.dbStage === "failed") {
-          onSetStudioNotice(data.lesson.jobError ?? "Generation failed");
-        }
+        applyPolledLesson(data.lesson);
       } catch {
         // Ignore offline blips; interval retries.
       }
@@ -311,13 +312,7 @@ export const useStudioGeneration = ({
       alive = false;
       window.clearInterval(timer);
     };
-  }, [
-    activeWorkspace?.id,
-    activeWorkspace?.stage,
-    generatingMaterials,
-    generatingPlan,
-    onOpenPreviewFromLesson,
-  ]);
+  }, [pollingLessonId, softPoll]);
 
   return {
     generatingPlan,

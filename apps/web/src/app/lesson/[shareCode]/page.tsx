@@ -4,7 +4,7 @@ import { SegmentedTabs, ThemeShell, buttonClasses } from "@oku/ui";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { LessonSlidesPanel } from "@/components/lessons/lesson-slides-panel";
 import type { LessonWorkspace } from "@/lib/lesson-studio";
 
@@ -183,4 +183,14 @@ const PublicLessonPage = (): ReactElement => {
   );
 };
 
-export default PublicLessonPage;
+const LessonSharePage = (): ReactElement => (
+  <Suspense
+    fallback={
+      <p className="p-8 text-sm text-[var(--text-secondary)]">Loading lesson…</p>
+    }
+  >
+    <PublicLessonPage />
+  </Suspense>
+);
+
+export default LessonSharePage;

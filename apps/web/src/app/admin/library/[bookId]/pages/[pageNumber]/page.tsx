@@ -10,7 +10,7 @@ import {
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { AdminGate } from "@/components/admin-gate";
 import { LibraryBackLink } from "@/components/library-back-link";
 import { LibraryLoadState } from "@/components/library-load-state";
@@ -60,6 +60,12 @@ const PageReviewRoute = (): ReactElement => {
   const [stage, setStage] = useState<string | null>(null);
   const [digitizing, setDigitizing] = useState(false);
   const [retryOpen, setRetryOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    return () => {
+      setRetryOpen(false);
+    };
+  }, []);
 
   const load = useCallback(async (): Promise<void> => {
     const response = await fetch(
@@ -313,4 +319,10 @@ const PageReviewRoute = (): ReactElement => {
   );
 };
 
-export default PageReviewRoute;
+const PageReviewPage = (): ReactElement => (
+  <Suspense fallback={<LibraryLoadState loadingLabel="Loading page…" />}>
+    <PageReviewRoute />
+  </Suspense>
+);
+
+export default PageReviewPage;
