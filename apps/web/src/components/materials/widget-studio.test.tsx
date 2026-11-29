@@ -229,4 +229,81 @@ describe("WidgetStudio", () => {
       );
     });
   });
+
+  it("shows the job error and returns to the prompt", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/admin/settings/extraction-model")) return jsonResponse(models);
+        if (init?.method === "POST") return jsonResponse({ id: "job-1", mode: "generate" }, 201);
+        return jsonResponse({
+          id: "job-1",
+          status: "failed",
+          error: "The model refused the widget",
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<WidgetStudio onSaved={() => undefined} />);
+    await user.type(screen.getByRole("textbox", { name: "Prompt" }), "Show kinetic energy.");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Generate widget" })).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: "Generate widget" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The model refused the widget");
+    expect(screen.getByRole("heading", { name: "Generate a widget" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("Show kinetic energy.");
+    expect(screen.getByRole("button", { name: "Generate widget" })).toBeEnabled();
+  });
+
+  it("publishes a finished widget", async () => {
+    const posts: Array<{ url: string; body: { status?: string } }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/admin/settings/extraction-model")) return jsonResponse(models);
+        if (init?.method === "POST" && url.endsWith("/jobs")) {
+          return jsonResponse({ id: "job-1", mode: "generate" }, 201);
+        }
+        if (init?.method === "POST") {
+          posts.push({ url, body: JSON.parse(String(init.body)) as { status?: string } });
+          return jsonResponse({
+            id: "mat-new",
+            materials: [
+              {
+                id: "mat-new",
+                name: "Speed and energy",
+                description: "Move the slider and watch the number grow.",
+                kind: "simulation",
+                language: "en",
+                grade: 9,
+                topics: ["speed"],
+                status: "published",
+                latestVersion: 1,
+                posterUrl: null,
+                entryUrl: null,
+                updatedAt: "2026-01-01T00:00:00.000Z",
+              },
+            ],
+          });
+        }
+        return jsonResponse(doneJob);
+      }),
+    );
+    const user = userEvent.setup();
+    render(<WidgetStudio onSaved={() => undefined} />);
+    await user.type(screen.getByRole("textbox", { name: "Prompt" }), "Show kinetic energy.");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Generate widget" })).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: "Generate widget" }));
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Widget published.");
+    });
+    expect(posts[0]?.url).toBe("/api/admin/materials/jobs/job-1");
+    expect(posts[0]?.body.status).toBe("published");
+  });
 });

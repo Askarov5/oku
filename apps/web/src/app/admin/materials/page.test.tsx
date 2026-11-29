@@ -57,6 +57,12 @@ const ensureAbortSignal = (): void => {
   };
 };
 
+interface RecordedCall {
+  url: string;
+  method: string;
+  form: FormData | null;
+}
+
 const stubFetch = (): void => {
   ensureAbortSignal();
   vi.stubGlobal(
@@ -70,6 +76,27 @@ const stubFetch = (): void => {
         model: "",
         listed: false,
       });
+    }),
+  );
+};
+
+const stubMaterials = (
+  calls: RecordedCall[],
+  respond: (call: RecordedCall) => Promise<Response>,
+): void => {
+  ensureAbortSignal();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const call: RecordedCall = {
+        url: requestUrl(input),
+        method: init?.method ?? "GET",
+        form: init?.body instanceof FormData ? init.body : null,
+      };
+      calls.push(call);
+      if (call.url.includes("/api/admin/session")) return jsonResponse({ ok: true });
+      if (call.url.includes("/api/admin/materials")) return respond(call);
+      return jsonResponse({ options: [], model: "", listed: false });
     }),
   );
 };
@@ -213,5 +240,125 @@ describe("AdminMaterialsPage", () => {
     await user.click(screen.getByRole("button", { name: "New" }));
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
     expect(screen.getByRole("heading", { name: "New material" })).toBeInTheDocument();
+  });
+
+  it("creates a draft from the upload form and selects the new row", async () => {
+    const created = {
+      ...row,
+      id: "mat-new",
+      name: "Pendulum",
+      description: "A swinging mass.",
+      status: "draft" as const,
+      latestVersion: 1,
+      posterUrl: "/api/media/materials/mat-new/v1/poster.png",
+      entryUrl: "/api/media/materials/mat-new/v1/index.html",
+    };
+    const calls: RecordedCall[] = [];
+    stubMaterials(calls, async (call) => {
+      if (call.method === "POST") return jsonResponse({ id: created.id, materials: [created, row] }, 201);
+      return jsonResponse({ materials: [row] });
+    });
+    const user = userEvent.setup();
+    render(<AdminMaterialsPage />);
+    await screen.findByRole("heading", { name: "Teaching materials" });
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Pendulum");
+    await user.type(screen.getByRole("textbox", { name: "Description" }), "A swinging mass.");
+    await user.upload(
+      screen.getByLabelText("Bundle zip"),
+      new File(["bundle"], "pendulum.zip", { type: "application/zip" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Create draft" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Material created as a draft.");
+    expect(screen.getByRole("heading", { name: "Edit material" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Pendulum/ })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByTitle("Pendulum")).toHaveAttribute(
+      "src",
+      expect.stringContaining("/api/media/materials/mat-new/v1/index.html"),
+    );
+    const post = calls.find((call) => call.method === "POST");
+    expect(post?.url).toBe("/api/admin/materials");
+    expect(post?.form?.get("name")).toBe("Pendulum");
+    expect(post?.form?.get("description")).toBe("A swinging mass.");
+    expect(post?.form?.get("kind")).toBe("simulation");
+    expect(post?.form?.get("status")).toBe("draft");
+    const file = post?.form?.get("file");
+    expect(file).toBeInstanceOf(File);
+    expect(file instanceof File ? file.name : "").toBe("pendulum.zip");
+  });
+
+  it("saves an open material as published", async () => {
+    const calls: RecordedCall[] = [];
+    stubMaterials(calls, async (call) => {
+      if (call.method === "PATCH") {
+        return jsonResponse({ materials: [{ ...row, status: "published" as const }] });
+      }
+      return jsonResponse({ materials: [row] });
+    });
+    const user = userEvent.setup();
+    render(<AdminMaterialsPage />);
+    await user.click(await screen.findByRole("button", { name: /^Free kick/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "published");
+    await user.click(screen.getByRole("button", { name: "Save material" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Material saved.");
+    expect(screen.getByRole("button", { name: /^Free kick/ })).toHaveTextContent("published");
+    const patch = calls.find((call) => call.method === "PATCH");
+    expect(patch?.url).toBe("/api/admin/materials/mat-1");
+    expect(patch?.form?.get("name")).toBe("Free kick");
+    expect(patch?.form?.get("status")).toBe("published");
+    expect(patch?.form?.get("file")).toBeNull();
+  });
+
+  it("shows the bundle error and leaves the draft unselected", async () => {
+    const calls: RecordedCall[] = [];
+    stubMaterials(calls, async (call) => {
+      if (call.method === "POST") {
+        return jsonResponse({ error: "Zip must include index.html" }, 400);
+      }
+      return jsonResponse({ materials: [row] });
+    });
+    const user = userEvent.setup();
+    render(<AdminMaterialsPage />);
+    await screen.findByRole("heading", { name: "Teaching materials" });
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Pendulum");
+    await user.type(screen.getByRole("textbox", { name: "Description" }), "A swinging mass.");
+    await user.click(screen.getByRole("button", { name: "Create draft" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Zip must include index.html");
+    expect(screen.getByRole("heading", { name: "New material" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Pendulum/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create draft" })).toBeEnabled();
+  });
+
+  it("asks for an admin session when the library list is refused", async () => {
+    ensureAbortSignal();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = requestUrl(input);
+        if (url.includes("/api/admin/session")) return jsonResponse({ ok: true });
+        if (url.includes("/api/admin/materials")) return jsonResponse({ error: "Unauthorized" }, 401);
+        return jsonResponse({ options: [], model: "", listed: false });
+      }),
+    );
+    render(<AdminMaterialsPage />);
+    expect(await screen.findByText("Sign in as an admin to manage materials.")).toBeInTheDocument();
+    expect(screen.getByText("No materials yet.")).toBeInTheDocument();
+  });
+
+  it("keeps the row when delete is refused", async () => {
+    const calls: RecordedCall[] = [];
+    stubMaterials(calls, async (call) => {
+      if (call.method === "DELETE") return jsonResponse({ error: "Material not found" }, 404);
+      return jsonResponse({ materials: [row] });
+    });
+    const user = userEvent.setup();
+    render(<AdminMaterialsPage />);
+    await user.click(await screen.findByRole("button", { name: "Actions for Free kick" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete Free kick" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Material not found");
+    expect(screen.getByRole("button", { name: /^Free kick/ })).toBeInTheDocument();
   });
 });
