@@ -26,6 +26,21 @@ def with_teacher_instruction(prompt: str, instruction: str = "") -> str:
     )
 
 
+def material_catalog_lines(grounding: dict[str, Any]) -> str:
+    """Short allowlist. Descriptions only — never the HTML bundle."""
+    cards = grounding.get("materials") or []
+    lines: list[str] = []
+    for card in cards[:12]:
+        if not isinstance(card, dict):
+            continue
+        pinned = " pinned" if card.get("pinned") else ""
+        description = str(card.get("description") or "").replace("<", "").strip()
+        lines.append(
+            f"- {card.get('id')}: {card.get('name')} ({card.get('kind')}){pinned} — {description}"
+        )
+    return "\n".join(lines) or "- (none)"
+
+
 def plan_prompt(grounding: dict[str, Any], instruction: str = "") -> str:
     language = grounding.get("language") or "en"
     figures = grounding.get("figures") or []
@@ -74,6 +89,8 @@ Figures:
 {figure_lines}
 Teacher notes attached:
 {note_block}
+Teaching materials (cite mat-N in a teacherNote when a block should use one; do not invent ids):
+{material_catalog_lines(grounding)}
 
 Textbook excerpt:
 {grounding.get('markdownExcerpt') or '(empty)'}
@@ -154,6 +171,8 @@ Layout slots:
 - timeline: title, events [{{label, detail}}] (max 5)
 - prompt: question, hint (optional class discussion — not a graded quiz)
 - do_now: prompt, timeSec (optional seconds for a warm-up)
+- interactive: materialId (a mat-N id from the allowlist only), placement ("full" or "panel"), title (optional), caption (optional)
+  Never invent a material id. Never paste HTML.
 
 Rules:
 - Slides requested: {'yes' if include_slides else 'no — return an empty slides array'}.
@@ -163,6 +182,8 @@ Rules:
 - Neighboring slides should not share a layout (except a continued steps sequence).
 - Do not paste textbook paragraphs onto slides. Compress each plan block into one claim.
 - Put longer explanation in speakerNotes.
+- Place a teaching material only when it teaches the current idea. Use at most two materials inside the requested slide count.
+- Every pinned material in the allowlist must appear once as layout "interactive".
 
 Good concept example:
 {{"layout":"concept","title":"Energy grows with speed","points":["Mass is linear in Ek","Velocity is squared","Faster kicks hit harder"],"speakerNotes":"Ask which lever a striker should chase."}}
@@ -183,6 +204,8 @@ Pages: {grounding.get('pageRangeLabel')}
 Creative angle: {grounding.get('creativeAngle') or '(none)'}
 Figures (use figureId only):
 {figure_lines}
+Teaching materials (use materialId mat-N only):
+{material_catalog_lines(grounding)}
 Excerpt:
 {grounding.get('markdownExcerpt') or '(empty)'}
 """

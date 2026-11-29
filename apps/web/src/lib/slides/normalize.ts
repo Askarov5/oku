@@ -2,6 +2,7 @@ import type {
   CompareColumn,
   ConceptSlide,
   FigureSlide,
+  InteractiveSlide,
   NormalizeDeckOptions,
   NormalizeSlideOptions,
   SlideFigureAllowlistItem,
@@ -337,11 +338,38 @@ const parseLayout = (
 ): TeachingSlide | null => {
   const clamp = Boolean(options.clampCopy);
   const raw = fromLegacyKind(rawIn);
-  const layout = asString(raw.layout) as SlideLayout | "quiz_launch";
+  const layout = asString(raw.layout) as SlideLayout | "quiz_launch" | "interactive";
 
   if (layout === "quiz_launch") return null;
 
   const base = baseFields(raw);
+
+  if (layout === "interactive") {
+    const materialId = asString(raw.materialId).trim();
+    const versionRaw = raw.version;
+    const version =
+      typeof versionRaw === "number" && Number.isInteger(versionRaw) && versionRaw > 0
+        ? versionRaw
+        : 0;
+    if (!materialId || version < 1) return null;
+    const placement = raw.placement === "panel" ? "panel" : "full";
+    const slide: InteractiveSlide = {
+      ...base,
+      source: "teacher",
+      layout: "interactive",
+      materialId,
+      version,
+      placement,
+      title: clampText(asString(raw.title), TITLE_WORDS, TITLE_CHARS, clamp),
+      caption: (() => {
+        const caption = asNullableString(raw.caption);
+        return caption
+          ? clampText(caption, LEDE_WORDS, LEDE_CHARS, clamp)
+          : null;
+      })(),
+    };
+    return slide;
+  }
 
   switch (layout) {
     case "title": {
@@ -590,13 +618,17 @@ export const slideLabel = (slide: TeachingSlide): string => {
       return slide.question.trim() || "Discussion";
     case "do_now":
       return slide.prompt.trim() || "Do now";
+    case "interactive":
+      return slide.title.trim() || "Material";
     default:
       return "Slide";
   }
 };
 
-export const slideLayoutLabel = (layout: SlideLayout | string): string =>
-  SLIDE_LAYOUT_LABELS[layout as SlideLayout] ?? "Concept";
+export const slideLayoutLabel = (layout: SlideLayout | string): string => {
+  if (layout === "interactive") return "Material";
+  return SLIDE_LAYOUT_LABELS[layout as SlideLayout] ?? "Concept";
+};
 
 export const isLegacySlidePayload = (value: unknown): boolean => {
   if (!Array.isArray(value)) return false;
@@ -945,16 +977,22 @@ export const normalizeDeck = (
     clampCopy: clamp,
   };
 
-  let slides = rawSlides
+  const normalized = rawSlides
     .map((item) => normalizeSlide(item, slideOpts))
     .filter((item): item is TeachingSlide => item !== null);
+  const bankSlides = normalized.filter(
+    (slide): slide is InteractiveSlide => slide.layout === "interactive",
+  );
+  let slides: TeachingSlide[] = normalized.filter(
+    (slide) => slide.layout !== "interactive",
+  );
 
   const count = options.slideCount;
   if (typeof count === "number" && count > 0) {
     slides = slides.slice(0, count);
   }
 
-  if (slides.length === 0) return slides;
+  if (slides.length === 0) return bankSlides;
 
   const lessonTitle = options.lessonTitle ?? "Lesson";
   slides[0] = forceTitleSlide(slides[0]!, lessonTitle);
@@ -964,6 +1002,11 @@ export const normalizeDeck = (
   }
 
   slides = diversifyNeighbors(slides);
+
+  if (bankSlides.length > 0) {
+    const insertAt = slides.length > 0 ? 1 : 0;
+    slides.splice(insertAt, 0, ...bankSlides);
+  }
 
   const assets = options.includeAsSlideAssets ?? [];
   for (const asset of assets) {

@@ -3,7 +3,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ReactElement, ReactNode } from "react";
 
-type DialogWidth = "lg" | "5xl";
+type DialogWidth = "lg" | "2xl" | "5xl";
 
 export interface DialogProps {
   titleId: string;
@@ -24,6 +24,7 @@ export interface DialogProps {
 
 const FRAME: Record<DialogWidth, string> = {
   lg: "max-h-[min(40rem,calc(100dvh-2rem))] max-w-lg",
+  "2xl": "max-h-[min(44rem,calc(100dvh-2rem))] max-w-2xl",
   "5xl": "max-h-[min(48rem,calc(100dvh-2rem))] max-w-5xl",
 };
 

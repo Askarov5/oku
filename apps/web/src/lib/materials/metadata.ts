@@ -1,0 +1,66 @@
+import {
+  MATERIAL_DESCRIPTION_MAX,
+  MATERIAL_NAME_MAX,
+  TEACHING_MATERIAL_KINDS,
+  type TeachingMaterialKind,
+} from "./types";
+import type { MaterialMetadataInput } from "./store";
+
+const LANGUAGES = new Set(["ky", "ru", "en"]);
+
+export const parseMaterialMetadata = (
+  source: {
+    name?: unknown;
+    description?: unknown;
+    kind?: unknown;
+    language?: unknown;
+    grade?: unknown;
+    topics?: unknown;
+  },
+): MaterialMetadataInput | { error: string } => {
+  const name = typeof source.name === "string" ? source.name.trim() : "";
+  const description =
+    typeof source.description === "string" ? source.description.trim() : "";
+  const kind = typeof source.kind === "string" ? source.kind : "";
+  const language = typeof source.language === "string" ? source.language : "";
+  if (!name || name.length > MATERIAL_NAME_MAX) {
+    return { error: `Name must be 1–${MATERIAL_NAME_MAX} characters` };
+  }
+  if (!description || description.length > MATERIAL_DESCRIPTION_MAX) {
+    return { error: `Description must be 1–${MATERIAL_DESCRIPTION_MAX} characters` };
+  }
+  if (!(TEACHING_MATERIAL_KINDS as readonly string[]).includes(kind)) {
+    return { error: "Choose what this material is" };
+  }
+  if (!LANGUAGES.has(language)) {
+    return { error: "Language must be ky, ru, or en" };
+  }
+  let grade: number | null = null;
+  if (typeof source.grade === "number" && Number.isFinite(source.grade)) {
+    grade = source.grade;
+  } else if (typeof source.grade === "string" && source.grade.trim()) {
+    const parsed = Number(source.grade);
+    if (!Number.isInteger(parsed)) return { error: "Grade must be a whole number" };
+    grade = parsed;
+  }
+  if (grade !== null && (grade < 1 || grade > 12)) {
+    return { error: "Grade must be from 1 to 12" };
+  }
+  const topicsRaw = Array.isArray(source.topics)
+    ? source.topics.map((item) => String(item))
+    : typeof source.topics === "string"
+      ? source.topics.split(",")
+      : [];
+  return {
+    name,
+    description,
+    kind: kind as TeachingMaterialKind,
+    language,
+    grade,
+    topics: topicsRaw,
+  };
+};
+
+export const isMetadataError = (
+  value: MaterialMetadataInput | { error: string },
+): value is { error: string } => "error" in value;

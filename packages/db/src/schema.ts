@@ -293,6 +293,24 @@ export const contentSourceEnum = pgEnum("content_source", [
   "teacher",
 ]);
 
+export const teachingMaterialKindEnum = pgEnum("teaching_material_kind", [
+  "animation",
+  "simulation",
+  "model_3d",
+  "diagram",
+  "game",
+]);
+
+export const teachingMaterialStatusEnum = pgEnum("teaching_material_status", [
+  "draft",
+  "published",
+  "archived",
+]);
+
+export const teachingMaterialFormatEnum = pgEnum("teaching_material_format", [
+  "html_bundle",
+]);
+
 export const quizItemKindEnum = pgEnum("quiz_item_kind", [
   "multiple_choice",
   "checkboxes",
@@ -476,6 +494,19 @@ export type LessonSlideJson =
       speakerNotes: string;
       prompt: string;
       timeSec: number | null;
+    }
+  | {
+      id: string;
+      layout: "interactive";
+      lessonNumber: number;
+      pageRef: string | null;
+      speakerNotes: string;
+      materialId: string;
+      version: number;
+      placement: "full" | "panel";
+      title: string;
+      caption: string | null;
+      source?: ContentSource;
     };
 
 export interface HomeworkItemJson {
@@ -484,6 +515,37 @@ export interface HomeworkItemJson {
   prompt: string;
   expectedMinutes: number;
   answerGuide: string;
+}
+
+export type TeachingMaterialKind =
+  | "animation"
+  | "simulation"
+  | "model_3d"
+  | "diagram"
+  | "game";
+
+export type TeachingMaterialStatus = "draft" | "published" | "archived";
+
+/** A lesson's pointer at one published version of a bank item. */
+export interface MaterialRefJson {
+  materialId: string;
+  version: number;
+}
+
+/**
+ * Short card snapshotted onto a lesson so generation can cite mat-N
+ * without reading the bank again.
+ */
+export interface GroundingMaterialCardJson {
+  /** Allowlist id, mat-1 … mat-12. */
+  id: string;
+  materialId: string;
+  version: number;
+  name: string;
+  kind: TeachingMaterialKind;
+  description: string;
+  /** Teacher-selected. Generation must place this card. */
+  pinned: boolean;
 }
 
 export interface LessonGroundingJson {
@@ -505,6 +567,8 @@ export interface LessonGroundingJson {
   minutesPerLesson: number;
   creativeAngle: string;
   noteAttachments: string[];
+  /** Allowlist captured when the lesson was created or a materials job was queued. */
+  materials?: GroundingMaterialCardJson[];
 }
 
 export type QuizPlacement = "live" | "homework";
@@ -610,6 +674,11 @@ export const lessons = pgTable(
       .notNull()
       .default([]),
     grounding: jsonb("grounding").$type<LessonGroundingJson | null>(),
+    /** Teacher-selected bank items. Exists before slides are generated. */
+    materialPins: jsonb("material_pins")
+      .$type<MaterialRefJson[]>()
+      .notNull()
+      .default([]),
     conceptId: text("concept_id"),
     isSample: boolean("is_sample").notNull().default(false),
     access: lessonAccessEnum("access").notNull().default("draft"),
@@ -627,6 +696,46 @@ export const lessons = pgTable(
   },
   (table) => ({
     shareCodeUnique: uniqueIndex("lessons_share_code_idx").on(table.shareCode),
+  }),
+);
+
+export const teachingMaterials = pgTable("teaching_materials", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  kind: teachingMaterialKindEnum("kind").notNull(),
+  language: text("language").notNull(),
+  grade: integer("grade"),
+  topics: text("topics").array().notNull().default([]),
+  status: teachingMaterialStatusEnum("status").notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const teachingMaterialVersions = pgTable(
+  "teaching_material_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    materialId: uuid("material_id")
+      .notNull()
+      .references(() => teachingMaterials.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    format: teachingMaterialFormatEnum("format").notNull().default("html_bundle"),
+    storagePrefix: text("storage_prefix").notNull(),
+    posterKey: text("poster_key").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    materialVersionUnique: uniqueIndex(
+      "teaching_material_versions_material_version_idx",
+    ).on(table.materialId, table.version),
   }),
 );
 

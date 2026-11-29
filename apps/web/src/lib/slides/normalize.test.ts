@@ -217,4 +217,63 @@ describe("normalizeDeck", () => {
     );
     expect(deck.some((slide) => slide.layout === "figure")).toBe(true);
   });
+
+  it("keeps an interactive slide instead of turning it into a concept", () => {
+    const slide = normalizeSlide(
+      {
+        id: "slide-mat-abc-v1",
+        layout: "interactive",
+        materialId: "abc",
+        version: 1,
+        placement: "panel",
+        title: "Free kick",
+        caption: null,
+        speakerNotes: "Show the model.",
+        source: "teacher",
+      },
+      { clampCopy: false },
+    );
+    expect(slide?.layout).toBe("interactive");
+    if (slide?.layout === "interactive") {
+      expect(slide.materialId).toBe("abc");
+      expect(slide.version).toBe(1);
+      expect(slide.placement).toBe("panel");
+      expect(slide.source).toBe("teacher");
+    }
+  });
+
+  it("keeps interactive slides in a deck beside the title and statement", () => {
+    const deck = normalizeDeck(
+      [
+        {
+          id: "a",
+          layout: "concept",
+          title: "Open",
+          points: ["one"],
+          speakerNotes: "",
+        },
+        {
+          id: "mat",
+          layout: "interactive",
+          materialId: "abc",
+          version: 2,
+          placement: "full",
+          title: "",
+          caption: null,
+          speakerNotes: "",
+        },
+        {
+          id: "b",
+          layout: "concept",
+          title: "Close",
+          points: ["two"],
+          speakerNotes: "",
+        },
+      ],
+      { clampCopy: false, lessonTitle: "Unit" },
+    );
+    expect(deck[0]?.layout).toBe("title");
+    expect(deck[1]?.layout).toBe("interactive");
+    expect(deck[deck.length - 1]?.layout).toBe("statement");
+  });
 });

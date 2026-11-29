@@ -110,6 +110,7 @@ export const useStudioGeneration = ({
             creativeAngle: setupDraft.creativeAngle,
             deliverables: setupDraft.deliverables,
             attachments: setupDraft.attachments,
+            materialPins: setupDraft.materialPins,
             model: choice.model,
             ...(choice.instruction ? { instruction: choice.instruction } : {}),
           }),

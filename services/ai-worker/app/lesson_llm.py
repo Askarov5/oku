@@ -86,7 +86,7 @@ def mock_materials(
 ) -> LessonMaterialsPayload:
     del share_code
     from app.lesson_prompts import resolve_slide_count
-    from app.slide_normalize import normalize_deck
+    from app.slide_normalize import _material_index, normalize_deck
 
     unit = grounding.get("unitTitle") or "Unit"
     page_ref = grounding.get("pageRangeLabel") or None
@@ -167,11 +167,28 @@ def mock_materials(
                 }
             )
 
+    cards = [card for card in (grounding.get("materials") or []) if isinstance(card, dict)]
+    pinned = next((card for card in cards if card.get("pinned")), None)
+    if pinned and pinned.get("id"):
+        raw.append(
+            {
+                "id": "slide-mat-mock",
+                "layout": "interactive",
+                "materialId": pinned["id"],
+                "placement": "full",
+                "title": pinned.get("name") or "",
+                "speakerNotes": "Show this material, then ask what students notice.",
+                "lessonNumber": 1,
+                "pageRef": page_ref,
+            }
+        )
+
     slides = normalize_deck(
         raw,
         slide_count=slide_count,
         clamp_copy=True,
         lesson_title=unit,
+        materials=_material_index(cards),
     )
     return LessonMaterialsPayload.model_validate({"slides": slides})
 

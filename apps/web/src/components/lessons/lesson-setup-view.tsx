@@ -8,6 +8,8 @@ import {
   SparklesIcon,
   UploadIcon,
 } from "@/components/lessons/lesson-icons";
+import { MaterialPicker } from "@/components/materials/material-picker";
+import type { MaterialSearchHit } from "@/lib/materials";
 import { languageName } from "@/lib/catalog";
 import type {
   LessonSetupDraft,
@@ -77,6 +79,7 @@ export const LessonSetupView = ({
   const settingsHintId = useId();
   const generateHintId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const selectedBook = books.find((item) => item.id === draft.bookId) ?? books[0];
   const [notesDraft, setNotesDraft] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [filters, setFilters] = useState<StudioCatalogFilters>(
@@ -687,6 +690,34 @@ export const LessonSetupView = ({
                 ))}
               </ul>
             ) : null}
+          </div>
+
+          <div className="mt-6 border-t border-[var(--border-hairline)] pt-5">
+            <h3 className="text-lg font-semibold">Teaching materials</h3>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Pin simulations and models to this lesson. Generation will place them on slides.
+            </p>
+            <div className="mt-3">
+              <MaterialPicker
+                language={selectedBook?.language}
+                grade={selectedBook?.grade ?? null}
+                selected={draft.materialPins}
+                onToggle={(hit: MaterialSearchHit) => {
+                  const exists = draft.materialPins.some(
+                    (item) => item.materialId === hit.id,
+                  );
+                  onChangeDraft({
+                    ...draft,
+                    materialPins: exists
+                      ? draft.materialPins.filter((item) => item.materialId !== hit.id)
+                      : [
+                          ...draft.materialPins,
+                          { materialId: hit.id, version: hit.latestVersion },
+                        ],
+                  });
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>

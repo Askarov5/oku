@@ -102,6 +102,17 @@ class DoNowSlideModel(SlideBase):
     timeSec: int | None = None
 
 
+class InteractiveSlideDraft(SlideBase):
+    """Model cites mat-N. The normalizer resolves materialId and version."""
+
+    layout: Literal["interactive"]
+    materialId: str
+    version: int | None = None
+    placement: Literal["full", "panel"] = "full"
+    title: str = ""
+    caption: str | None = None
+
+
 TeachingSlideModel = Annotated[
     Union[
         TitleSlideModel,
@@ -116,6 +127,7 @@ TeachingSlideModel = Annotated[
         TimelineSlideModel,
         PromptSlideModel,
         DoNowSlideModel,
+        InteractiveSlideDraft,
     ],
     Field(discriminator="layout"),
 ]

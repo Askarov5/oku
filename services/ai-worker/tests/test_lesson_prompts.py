@@ -47,6 +47,30 @@ def test_plan_prompt_includes_instruction() -> None:
     assert "Teacher revision note for this generation" in with_note
 
 
+def test_materials_prompt_lists_material_cards_without_html() -> None:
+    grounding = _grounding()
+    grounding["materials"] = [
+        {
+            "id": "mat-1",
+            "materialId": "11111111-1111-1111-1111-111111111111",
+            "version": 1,
+            "name": "Free kick",
+            "kind": "simulation",
+            "description": "Shows how speed changes the kick.",
+            "pinned": True,
+        }
+    ]
+    prompt = materials_prompt(
+        grounding,
+        [{"id": "plan-1-1", "title": "Warm-up", "minutes": 5}],
+        {"slides": True, "slideCount": 4},
+    )
+    assert "mat-1" in prompt
+    assert "Shows how speed changes the kick." in prompt
+    assert "<html" not in prompt
+    assert "index.html" not in prompt
+
+
 def test_materials_prompt_includes_instruction() -> None:
     plan_blocks = [{"id": "plan-1-1", "title": "Warm-up", "minutes": 5}]
     deliverables = {"slides": True, "slideCount": 4}

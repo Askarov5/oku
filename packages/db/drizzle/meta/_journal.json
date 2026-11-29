@@ -99,6 +99,13 @@
       "when": 1796100000000,
       "tag": "0013_studio_finishing_desk",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796200000000,
+      "tag": "0014_teaching_materials",
+      "breakpoints": true
     }
   ]
 }

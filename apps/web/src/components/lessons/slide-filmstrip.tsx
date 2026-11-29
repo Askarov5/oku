@@ -7,6 +7,7 @@ import {
   UploadIcon,
 } from "@/components/lessons/lesson-icons";
 import { SlideStage } from "@/components/slides";
+import type { MaterialPlayback } from "@/lib/materials";
 import type { LessonSlide } from "@/lib/lesson-studio";
 import { slideLabel, slideLayoutLabel } from "@/lib/slides";
 
@@ -18,6 +19,8 @@ export interface SlideFilmstripProps {
   onSelect: (index: number) => void;
   onUpload: (event: ChangeEvent<HTMLInputElement>) => void;
   onAddBlank: () => void;
+  onAddMaterial?: () => void;
+  materials?: MaterialPlayback[];
 }
 
 /** Ordered slide thumbnails with optional upload and add controls. */
@@ -29,6 +32,8 @@ export const SlideFilmstrip = ({
   onSelect,
   onUpload,
   onAddBlank,
+  onAddMaterial,
+  materials = [],
 }: SlideFilmstripProps): ReactElement => (
   <div className="order-2 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:order-1">
     {!readOnly ? (
@@ -59,6 +64,11 @@ export const SlideFilmstrip = ({
         >
           <PlusIcon />
         </Button>
+        {onAddMaterial ? (
+          <Button variant="secondary" size="sm" onClick={onAddMaterial}>
+            Add material
+          </Button>
+        ) : null}
       </div>
     ) : null}
 
@@ -80,7 +90,7 @@ export const SlideFilmstrip = ({
               }`}
             >
               <div className="pointer-events-none overflow-hidden rounded-[var(--rounded-xs)] border border-[var(--border-hairline)]">
-                <SlideStage slide={slide} />
+                <SlideStage slide={slide} materials={materials} />
               </div>
               <span className="flex items-start gap-2">
                 <span className="w-5 shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums">
@@ -88,7 +98,13 @@ export const SlideFilmstrip = ({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 block leading-snug">
-                    {slideLabel(slide)}
+                    {slide.layout === "interactive" && !slide.title.trim()
+                      ? materials.find(
+                          (item) =>
+                            item.materialId === slide.materialId &&
+                            item.version === slide.version,
+                        )?.name ?? slideLabel(slide)
+                      : slideLabel(slide)}
                   </span>
                   <span className="mt-1 block font-[family-name:var(--font-mono)] text-xs text-[var(--text-secondary)]">
                     {slideLayoutLabel(slide.layout)}

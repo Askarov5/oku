@@ -1,3 +1,4 @@
+import type { MaterialPlayback, MaterialRef } from "./materials/types";
 import type { QuizItem } from "./quiz";
 import type { TeachingSlide } from "./slides";
 import { normalizeDeck, normalizeSlide } from "./slides";
@@ -273,6 +274,10 @@ export interface LessonWorkspace {
   attachments: StudioAttachment[];
   planBlocks: LessonPlanBlock[];
   slides: LessonSlide[];
+  /** Teacher pins, saved with the slides. */
+  materialPins?: MaterialRef[];
+  /** Resolved bank rows for slides and pins, including archived versions. */
+  materials?: MaterialPlayback[];
   /** Textbook figures from grounding, for the figure picker. */
   figures?: StudioFigure[];
   /** Live / end-of-class quiz items. */
@@ -299,6 +304,7 @@ export interface LessonSetupDraft {
   creativeAngle: string;
   deliverables: LessonDeliverableFlags;
   attachments: StudioAttachment[];
+  materialPins: MaterialRef[];
 }
 
 export const defaultAudienceForBook = (book: StudioBookOption): string => {

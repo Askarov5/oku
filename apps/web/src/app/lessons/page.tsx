@@ -378,6 +378,7 @@ const LessonStudioContent = (): ReactElement => {
       creativeAngle: "",
       deliverables: defaultDeliverables(),
       attachments: [],
+      materialPins: [],
     };
   };
 
@@ -705,6 +706,11 @@ const LessonStudioContent = (): ReactElement => {
                 shareCode={activeWorkspace.shareCode}
                 access={activeWorkspace.access}
                 figures={activeWorkspace.figures}
+                materials={activeWorkspace.materials}
+                materialPins={activeWorkspace.materialPins}
+                onChangePins={(materialPins) =>
+                  patchStudioSlides(activeWorkspace.id, activeWorkspace.slides, materialPins)
+                }
                 hasQuiz={activeWorkspace.questions.length > 0}
                 leaderboard={activeWorkspace.leaderboard}
                 readOnly={activeWorkspace.isSample}
@@ -714,7 +720,14 @@ const LessonStudioContent = (): ReactElement => {
                 selectedIndex={slideIndex}
                 onSelectedIndexChange={setSlideIndex}
                 onChangeSlides={(slides) =>
-                  patchStudioSlides(activeWorkspace.id, slides)
+                  patchStudioSlides(
+                    activeWorkspace.id,
+                    slides,
+                    activeWorkspace.materialPins,
+                  )
+                }
+                onChangeDeck={(slides, materialPins) =>
+                  patchStudioSlides(activeWorkspace.id, slides, materialPins)
                 }
                 onAccessChange={(access) =>
                   patchWorkspace(activeWorkspace.id, { access })
@@ -780,6 +793,7 @@ const LessonStudioContent = (): ReactElement => {
               lessonTitle={activeWorkspace.title}
               minutesPerLesson={activeWorkspace.minutesPerLesson}
               slides={activeWorkspace.slides}
+              materials={activeWorkspace.materials}
               initialIndex={presenterStart}
               shareCode={activeWorkspace.shareCode}
               access={activeWorkspace.access}

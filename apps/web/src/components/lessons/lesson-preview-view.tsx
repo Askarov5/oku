@@ -95,7 +95,7 @@ export const LessonPreviewView = ({
                       }`}
                     >
                       <div className="pointer-events-none overflow-hidden rounded-[var(--rounded-xs)] border border-[var(--border-hairline)]">
-                        <SlideStage slide={slide} />
+                        <SlideStage slide={slide} materials={workspace.materials ?? []} />
                       </div>
                       <span className="flex items-start gap-2">
                         <span className="w-5 shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums">
@@ -116,7 +116,7 @@ export const LessonPreviewView = ({
                 <p className="border-b border-[var(--border-hairline)] px-4 py-3 font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-secondary)]">
                   Slide {safeIndex + 1} of {slides.length}
                 </p>
-                <SlideStage slide={activeSlide} />
+                <SlideStage slide={activeSlide} live materials={workspace.materials ?? []} />
               </div>
             ) : null}
           </div>
