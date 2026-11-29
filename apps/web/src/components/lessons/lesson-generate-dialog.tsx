@@ -3,16 +3,12 @@
 import { Button, Notice, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdminDialog } from "@/components/admin-dialog";
-import {
-  LESSON_MODELS_ENDPOINT,
-  providerLabel,
-  PROVIDERS,
-} from "@/lib/extraction-model";
+import { AdminDialog } from "@oku/ui/dialog";
+import { ModelSelect } from "@/components/model-select";
+import { LESSON_MODELS_ENDPOINT } from "@/lib/extraction-model";
 import type {
   ExtractionModelResponse,
   ModelOption,
-  ProviderId,
 } from "@/lib/extraction-model";
 import {
   countTeacherQuestions,
@@ -49,14 +45,6 @@ interface LessonGenerateDialogProps {
   onClose: () => void;
   onConfirm: (choice: LessonGenerateChoice) => void;
 }
-
-const groupsFor = (
-  options: ModelOption[],
-): Array<{ provider: ProviderId; options: ModelOption[] }> =>
-  PROVIDERS.flatMap((provider) => {
-    const group = options.filter((option) => option.provider === provider);
-    return group.length === 0 ? [] : [{ provider, options: group }];
-  });
 
 const copyFor = (
   mode: LessonGenerateMode,
@@ -264,45 +252,17 @@ export const LessonGenerateDialog = ({
           </Notice>
         ) : (
           <>
-            <label className="block text-sm">
-              <span className="font-medium">Model</span>
-              <select
-                className={`${fieldClass} mt-1.5 font-mono`}
-                value={model}
-                disabled={busy || load === "loading"}
-                required
-                onChange={(event) => {
-                  setModel(event.target.value);
-                  setError(null);
-                }}
-              >
-                {load === "loading" ? (
-                  <option value="">Loading…</option>
-                ) : (
-                  <option value="" disabled>
-                    Choose a model
-                  </option>
-                )}
-                {groupsFor(options).map((group) => (
-                  <optgroup
-                    key={group.provider}
-                    label={providerLabel(group.provider)}
-                  >
-                    {group.options.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            {load === "ready" && !listed ? (
-              <Notice>
-                Google&apos;s model list could not be loaded, so only a few known
-                models are shown.
-              </Notice>
-            ) : null}
+            <ModelSelect
+              options={options}
+              value={model}
+              loading={load === "loading"}
+              listed={listed}
+              disabled={busy}
+              onChange={(next) => {
+                setModel(next);
+                setError(null);
+              }}
+            />
 
             {mode === "regenerate-materials" && materialsOptions ? (
               <div className="flex flex-col gap-3 rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] p-3">

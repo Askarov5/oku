@@ -1,9 +1,8 @@
 "use client";
 
-import { Button, TrashIcon, fieldClass } from "@oku/ui";
+import { Button, HelpMark, TrashIcon, fieldClass } from "@oku/ui";
 import type { ChangeEvent, DragEvent, ReactElement } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { HelpMark } from "@/components/help-mark";
 import {
   PlusIcon,
   SparklesIcon,

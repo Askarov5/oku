@@ -36,7 +36,8 @@ export const GET = async (
   }
 
   const { bookId } = await context.params;
-  const detail = await loadBookDetail(bookId);
+  const includeText = new URL(request.url).searchParams.get("includeText") !== "0";
+  const detail = await loadBookDetail(bookId, { includeText });
   if (!detail) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }

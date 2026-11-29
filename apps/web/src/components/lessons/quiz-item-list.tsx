@@ -1,7 +1,7 @@
 "use client";
 
+import { HelpMark } from "@oku/ui";
 import type { ReactElement } from "react";
-import { HelpMark } from "@/components/help-mark";
 import { QuizItemEditor } from "@/components/quiz/quiz-item-editor";
 import type { QuizItem } from "@/lib/quiz";
 

@@ -6,11 +6,18 @@ import {
   resolvePageRoles,
 } from "@oku/shared-types";
 import type { SpecialPageRole } from "@oku/shared-types";
-import { Button, Card, ChevronDownIcon, Notice, fieldClass } from "@oku/ui";
+import {
+  Button,
+  Card,
+  ChevronDownIcon,
+  HelpMark,
+  LabeledField,
+  Notice,
+  fieldClass,
+} from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
 import dynamic from "next/dynamic";
-import { cloneElement, isValidElement } from "react";
-import type { FormEvent, ReactElement, ReactNode } from "react";
+import type { FormEvent, ReactElement } from "react";
 import {
   useCallback,
   useEffect,
@@ -19,7 +26,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { HelpMark } from "@/components/help-mark";
 import type { PdfPreviewResult } from "@/components/pdf-preview";
 import type { Category, LibraryBook } from "@/lib/catalog";
 import { SCHOOL_GRADES } from "@/lib/catalog";
@@ -52,46 +58,6 @@ const FieldName = ({
     </HelpMark>
   </span>
 );
-
-const LabeledField = ({
-  label,
-  hint,
-  children,
-  className = "",
-}: {
-  label: string;
-  /** Shown beside the label only when it adds a rule the label does not already state. */
-  hint?: string;
-  children: ReactNode;
-  className?: string;
-}): ReactElement => {
-  const fieldId = useId();
-  const hintId = useId();
-  const control = isValidElement<{
-    id?: string;
-    "aria-describedby"?: string;
-  }>(children)
-    ? cloneElement(
-        children,
-        hint
-          ? { id: fieldId, "aria-describedby": hintId }
-          : { id: fieldId },
-      )
-    : children;
-  return (
-    <div className={`text-sm ${className}`}>
-      <span className="flex items-center justify-between gap-2">
-        <label htmlFor={fieldId}>{label}</label>
-        {hint ? (
-          <HelpMark label={label} tooltipId={hintId}>
-            {hint}
-          </HelpMark>
-        ) : null}
-      </span>
-      {control}
-    </div>
-  );
-};
 
 /** Fields shared by a new upload and an edit of a book already on the shelf. */
 export interface BookFormInitial {

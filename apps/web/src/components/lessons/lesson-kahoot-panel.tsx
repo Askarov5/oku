@@ -1,13 +1,12 @@
 "use client";
 
-import { Button } from "@oku/ui";
+import { SaveButton, SegmentedTabs } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { GradePill } from "@/components/lessons/grade-pill";
 import { TrophyIcon } from "@/components/lessons/lesson-icons";
 import { QuizItemList } from "@/components/lessons/quiz-item-list";
 import { QuizShareCard } from "@/components/lessons/quiz-share-card";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 import { AddQuizQuestionButton } from "@/components/quiz/add-quiz-question-button";
 import { createBlankQuizItem } from "@/components/quiz/quiz-item-editor";
 import type { QuizLeaderboardEntry } from "@/lib/lesson-studio";
@@ -48,13 +47,6 @@ export const LessonKahootPanel = ({
       });
     });
   };
-  const canSave = Boolean(onSave) && !readOnly && dirty && !saving;
-  const saveLabel = saving
-    ? "Saving…"
-    : justSaved && !dirty
-      ? "Saved"
-      : "Save quiz";
-
   const sharePath = `/play/${shareCode}`;
 
   return (
@@ -85,16 +77,14 @@ export const LessonKahootPanel = ({
         />
         {view === "questions" ? (
           <div className="flex flex-wrap items-center gap-2">
-            {onSave ? (
-              <Button
-                variant={dirty ? "primary" : "secondary"}
-                size="sm"
-                disabled={!canSave}
-                onClick={onSave}
-              >
-                {saveLabel}
-              </Button>
-            ) : null}
+            <SaveButton
+              dirty={dirty}
+              saving={saving}
+              justSaved={justSaved}
+              idleLabel="Save quiz"
+              readOnly={readOnly}
+              onSave={onSave}
+            />
             <AddQuizQuestionButton disabled={readOnly} onAdd={addQuestion} />
           </div>
         ) : null}

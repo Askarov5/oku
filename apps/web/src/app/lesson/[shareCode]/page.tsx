@@ -1,11 +1,10 @@
 "use client";
 
-import { ThemeShell, buttonClasses } from "@oku/ui";
+import { SegmentedTabs, ThemeShell, buttonClasses } from "@oku/ui";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 import { LessonSlidesPanel } from "@/components/lessons/lesson-slides-panel";
 import type { LessonWorkspace } from "@/lib/lesson-studio";
 

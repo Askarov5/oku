@@ -1,10 +1,8 @@
 "use client";
 
-import { Button, fieldClass } from "@oku/ui";
+import { Button, HelpMark, SegmentedTabs, fieldClass } from "@oku/ui";
 import type { FormEvent, ReactElement } from "react";
 import { useId, useState } from "react";
-import { HelpMark } from "@/components/help-mark";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 
 type AuthMode = "login" | "register";
 

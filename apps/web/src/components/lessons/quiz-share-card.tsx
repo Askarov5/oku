@@ -1,10 +1,9 @@
 "use client";
 
-import { Button, buttonClasses } from "@oku/ui";
+import { Button, HelpMark, buttonClasses } from "@oku/ui";
 import Link from "next/link";
 import type { ReactElement } from "react";
 import { useId, useState } from "react";
-import { HelpMark } from "@/components/help-mark";
 import {
   CheckIcon,
   CopyIcon,

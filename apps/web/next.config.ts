@@ -5,6 +5,12 @@ const nextConfig: NextConfig = {
   // The rail's theme button lives bottom-left, where the dev badge sits by default.
   devIndicators: { position: "bottom-right" },
   experimental: {
+    optimizePackageImports: [
+      "@oku/ui",
+      "@radix-ui/react-dialog",
+      "@radix-ui/react-dropdown-menu",
+      "@radix-ui/react-popover",
+    ],
     serverActions: {
       bodySizeLimit: "50mb",
     },

@@ -19,9 +19,10 @@ import {
   isTimeout,
   readJson,
 } from "@/lib/admin-request";
-import { AdminDialog } from "@/components/admin-dialog";
+import { AdminDialog } from "@oku/ui/dialog";
 import { AdminGate } from "@/components/admin-gate";
 import { BookCover } from "@/components/book-cover";
+import { LibraryLoadState } from "@/components/library-load-state";
 import { BookForm, EMPTY_BOOK_FORM, bookFormInitial } from "@/components/book-form";
 import type { BookFormDraft } from "@/components/book-form";
 import { ExtractionModelCard } from "@/components/extraction-model-card";
@@ -277,15 +278,86 @@ const DeleteBookDialog = ({
 );
 
 const LibraryLoadError = ({ error }: { error: LoadError }): ReactElement => (
-  <div className="mt-4">
-    <Notice tone="error">{loadErrorText(error)}</Notice>
-    {error === "unauthorized" ? (
-      <Button className="mt-3" onClick={() => window.location.reload()}>
-        Reload
-      </Button>
-    ) : null}
-  </div>
+  <LibraryLoadState
+    className="mt-4"
+    error={loadErrorText(error)}
+    extra={
+      error === "unauthorized" ? (
+        <Button onClick={() => window.location.reload()}>Reload</Button>
+      ) : null
+    }
+  />
 );
+
+interface LibraryBookListProps {
+  books: LibraryBook[];
+  categories: Category[];
+  editingId: string | null;
+  actionsLocked: boolean;
+  deletingId: string | null;
+  loadError: LoadError | null;
+  onEdit: (bookId: string) => void;
+  onDelete: (book: LibraryBook, focusId: string) => void;
+}
+
+/** Filters live here so a keystroke does not re-render the upload form. */
+const LibraryBookList = ({
+  books,
+  categories,
+  editingId,
+  actionsLocked,
+  deletingId,
+  loadError,
+  onEdit,
+  onDelete,
+}: LibraryBookListProps): ReactElement => {
+  const [query, setQuery] = useState<LibraryShelfQuery>(EMPTY_SHELF_QUERY);
+  const shown = filterLibrary(books, query);
+  const grades = gradesOnShelf(books);
+  return (
+    <>
+      {loadError ? <LibraryLoadError error={loadError} /> : null}
+      <LibraryFilters
+        query={query}
+        categories={categories}
+        grades={grades}
+        shown={shown.length}
+        total={books.length}
+        onChange={setQuery}
+        onClear={() => setQuery(EMPTY_SHELF_QUERY)}
+      />
+      {shown.length === 0 ? (
+        <p
+          role="status"
+          className="mt-6 border-t border-[var(--border-hairline)] pt-6 text-[var(--text-secondary)]"
+        >
+          No books match. Clear the filters to see every book.
+        </p>
+      ) : (
+        <ul className="mt-4 divide-y divide-[var(--border-hairline)] overflow-hidden rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          {shown.map((book) => (
+            <LibraryBookRow
+              key={book.id}
+              book={book}
+              selected={editingId === book.id}
+              actionsLocked={actionsLocked}
+              deleting={deletingId === book.id}
+              onEdit={() => onEdit(book.id)}
+              onDelete={() => {
+                const index = shown.findIndex((item) => item.id === book.id);
+                const neighbor = shown[index + 1] ?? shown[index - 1] ?? null;
+                onDelete(
+                  book,
+                  neighbor ? editButtonId(neighbor.id) : "library-heading",
+                );
+              }}
+            />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+};
 
 const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
   const [books, setBooks] = useState<LibraryBook[]>(catalog.books);
@@ -299,10 +371,10 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
   const [saved, setSaved] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
-  const [query, setQuery] = useState<LibraryShelfQuery>(EMPTY_SHELF_QUERY);
   const loadSeq = useRef(0);
   const mounted = useRef(true);
   const focusAfter = useRef<string | null>(null);
+  const deleteFocus = useRef("library-heading");
   const deleteLock = useRef(false);
 
   const loadBooks = useCallback(async (): Promise<boolean> => {
@@ -357,8 +429,6 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
   });
 
   const editing = books.find((book) => book.id === editingId) ?? null;
-  const shown = filterLibrary(books, query);
-  const grades = gradesOnShelf(books);
 
   useEffect(() => {
     if (!editingId) {
@@ -536,7 +606,8 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
     void uploadBook(draft);
   };
 
-  const requestDelete = (book: LibraryBook): void => {
+  const requestDelete = (book: LibraryBook, focusId: string): void => {
+    deleteFocus.current = focusId;
     setDeleteError(null);
     setPendingDelete(book);
   };
@@ -582,9 +653,7 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
         );
         return;
       }
-      const index = shown.findIndex((item) => item.id === book.id);
-      const neighbor = shown[index + 1] ?? shown[index - 1] ?? null;
-      focusAfter.current = neighbor ? editButtonId(neighbor.id) : "library-heading";
+      focusAfter.current = deleteFocus.current;
       setBooks((current) => current.filter((item) => item.id !== book.id));
       if (editingId === book.id) {
         setEditingId(null);
@@ -638,12 +707,7 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
           ) : null}
 
           {loading && books.length === 0 ? (
-            <p
-              role="status"
-              className="mt-6 text-[var(--text-secondary)]"
-            >
-              Loading the library…
-            </p>
+            <LibraryLoadState className="mt-6" loadingLabel="Loading the library…" />
           ) : loadError && books.length === 0 ? (
             <LibraryLoadError error={loadError} />
           ) : books.length === 0 ? (
@@ -651,40 +715,16 @@ const LibraryShelf = ({ catalog, model }: LibraryShelfProps): ReactElement => {
               No books yet. Upload a PDF to start ingestion.
             </p>
           ) : (
-            <>
-              {loadError ? <LibraryLoadError error={loadError} /> : null}
-              <LibraryFilters
-                query={query}
-                categories={categories}
-                grades={grades}
-                shown={shown.length}
-                total={books.length}
-                onChange={setQuery}
-                onClear={() => setQuery(EMPTY_SHELF_QUERY)}
-              />
-              {shown.length === 0 ? (
-                <p
-                  role="status"
-                  className="mt-6 border-t border-[var(--border-hairline)] pt-6 text-[var(--text-secondary)]"
-                >
-                  No books match. Clear the filters to see every book.
-                </p>
-              ) : (
-                <ul className="mt-4 divide-y divide-[var(--border-hairline)] overflow-hidden rounded-[var(--rounded-xs)] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                  {shown.map((book) => (
-                    <LibraryBookRow
-                      key={book.id}
-                      book={book}
-                      selected={editing?.id === book.id}
-                      actionsLocked={busy || deletingId !== null}
-                      deleting={deletingId === book.id}
-                      onEdit={() => openEdit(book.id)}
-                      onDelete={() => requestDelete(book)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </>
+            <LibraryBookList
+              books={books}
+              categories={categories}
+              editingId={editingId}
+              actionsLocked={busy || deletingId !== null}
+              deletingId={deletingId}
+              loadError={loadError}
+              onEdit={openEdit}
+              onDelete={requestDelete}
+            />
           )}
         </section>
 

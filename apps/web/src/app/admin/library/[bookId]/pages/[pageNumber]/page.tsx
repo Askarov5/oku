@@ -4,7 +4,6 @@ import type { BookPage } from "@oku/db";
 import {
   Button,
   Card,
-  ChevronLeftIcon,
   Notice,
   StatusPill,
 } from "@oku/ui";
@@ -13,8 +12,10 @@ import { useParams } from "next/navigation";
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { AdminGate } from "@/components/admin-gate";
+import { LibraryBackLink } from "@/components/library-back-link";
+import { LibraryLoadState } from "@/components/library-load-state";
+import { PageReviewBar } from "@/components/page-review-bar";
 import { PageReviewEditor } from "@/components/page-review-editor";
-import { PagerLink } from "@/components/pager-link";
 import {
   RetryPageDialog,
   type RetryPageChoice,
@@ -22,7 +23,7 @@ import {
 import { SourcePdfPage } from "@/components/source-pdf-page";
 import { failureText, readJson } from "@/lib/admin-request";
 import { readPageJson, readingHref, useBookOutline } from "@/lib/book-outline";
-import { pageLabel } from "@/lib/page-label";
+import { pageLabel, pageStatusLabel } from "@/lib/page-label";
 import { useBookDetail } from "@/lib/use-book-detail";
 
 // A page is read in seconds; the wait covers the reader's own retries when the service is busy.
@@ -194,13 +195,9 @@ const PageReviewRoute = (): ReactElement => {
   return (
     <AdminGate>
       <div className="mb-6 lg:mb-2">
-        <Link
-          href={`/admin/library/${bookId}`}
-          className="inline-flex items-center gap-1 text-sm text-[var(--text-secondary)] hover:text-[var(--accent-ink)] coarse:min-h-[44px]"
-        >
-          <ChevronLeftIcon />
+        <LibraryBackLink href={`/admin/library/${bookId}`}>
           Book pages
-        </Link>
+        </LibraryBackLink>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 coarse:mt-0">
           <h2 className="text-2xl font-bold tracking-tight">
             {stored ? "Saved" : "Review"}{" "}
@@ -209,7 +206,7 @@ const PageReviewRoute = (): ReactElement => {
           {page ? (
             <StatusPill
               status={page.status}
-              label={page.status === "stored" ? "Saved" : undefined}
+              label={pageStatusLabel(page.status)}
             />
           ) : null}
           {printedPage && printedPage !== String(pageNumber) ? (
@@ -228,27 +225,25 @@ const PageReviewRoute = (): ReactElement => {
         </div>
       </div>
 
-      {error ? <Notice tone="error">{error}</Notice> : null}
+      {error && page ? <Notice tone="error">{error}</Notice> : null}
       {page?.status === "failed" && page.errorMessage ? (
         <Notice tone="error" className="mb-4">
           {page.errorMessage}
         </Notice>
       ) : null}
       {!page ? (
-        error ? (
-          <Button variant="ghost" className="mt-3" onClick={() => void load()}>
-            Try again
-          </Button>
-        ) : (
-          <p className="text-[var(--text-secondary)]">Loading page…</p>
-        )
+        <LibraryLoadState
+          className={error ? "mt-3" : ""}
+          loadingLabel="Loading page…"
+          error={error}
+          onRetry={error ? () => void load() : undefined}
+        />
       ) : stored && book ? (
         <div className="flex flex-col gap-6">
-          <div className="sticky bottom-0 z-10 order-last flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 short:static lg:bottom-auto lg:top-0 lg:order-first lg:gap-x-3 lg:border-b lg:border-t-0 lg:pb-3">
-            <nav aria-label="Pages of this book" className="flex gap-2">
-              <PagerLink href={pageHref(previousPage)} direction="previous" />
-              <PagerLink href={pageHref(nextPage)} direction="next" />
-            </nav>
+          <PageReviewBar
+            previousHref={pageHref(previousPage)}
+            nextHref={pageHref(nextPage)}
+          >
             <p className="text-sm text-[var(--text-secondary)]">
               Saved from the original PDF. Digitize when you want AI to read it.
             </p>
@@ -257,7 +252,7 @@ const PageReviewRoute = (): ReactElement => {
                 {digitizing ? "Queuing…" : "Digitize"}
               </Button>
             </div>
-          </div>
+          </PageReviewBar>
           <Card padded={false} className="overflow-hidden">
             <div className="flex min-h-[45px] items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4">
               <h3 className="text-sm font-semibold">Original page</h3>

@@ -6,7 +6,7 @@ export interface SegmentedTabItem {
   icon?: ReactNode;
 }
 
-interface SegmentedTabsProps {
+export interface SegmentedTabsProps {
   items: SegmentedTabItem[];
   value: string;
   onChange: (id: string) => void;

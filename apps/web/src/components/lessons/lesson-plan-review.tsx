@@ -5,14 +5,14 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronUpIcon,
+  HelpMark,
+  SegmentedTabs,
   TrashIcon,
   fieldClass,
 } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { HelpMark } from "@/components/help-mark";
 import { PlusIcon, SparklesIcon } from "@/components/lessons/lesson-icons";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 import type { LessonPlanBlock, LessonWorkspace } from "@/lib/lesson-studio";
 import {
   DEFAULT_HOMEWORK_COUNT,

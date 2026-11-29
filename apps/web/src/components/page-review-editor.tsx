@@ -15,7 +15,7 @@ import {
 import type { NoticeState } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { PagerLink } from "@/components/pager-link";
+import { PageReviewBar } from "@/components/page-review-bar";
 import { RichText } from "@/components/rich-text";
 import { TableView } from "@/components/table-view";
 import { modelLabel } from "@/lib/extraction-model";
@@ -308,20 +308,7 @@ export const PageReviewEditor = ({
 
   return (
     <div className="flex flex-col gap-6">
-      {/*
-       * Review bar: page-to-page movement and the two saves, always in reach.
-       * From lg it pins to the top; its 69px height (44px buttons, 24px
-       * padding, 1px rule) sets the sticky offset of the page image below:
-       * 69 + 24px gap = 93px. Under lg it pins to the bottom edge, in thumb
-       * reach. On short landscape screens the bar lets go: stacked, the page
-       * image takes the full width (a height cap would shrink it to a stamp);
-       * side by side, it pins 24px from the top instead of under the bar.
-       */}
-      <div className="sticky bottom-0 z-10 order-last flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 short:static lg:bottom-auto lg:top-0 lg:order-first lg:gap-x-3 lg:border-b lg:border-t-0 lg:pb-3">
-        <nav aria-label="Pages of this book" className="flex gap-2">
-          <PagerLink href={previousHref} direction="previous" />
-          <PagerLink href={nextHref} direction="next" />
-        </nav>
+      <PageReviewBar previousHref={previousHref} nextHref={nextHref}>
         {activity ? (
           <Notice className="order-first basis-full lg:order-none lg:ml-1 lg:basis-auto">
             {activity}
@@ -359,7 +346,7 @@ export const PageReviewEditor = ({
             Mark reviewed
           </Button>
         </div>
-      </div>
+      </PageReviewBar>
 
       {/* Source beside extraction from lg; stacked below it, where each needs the full width to be legible. */}
       <div

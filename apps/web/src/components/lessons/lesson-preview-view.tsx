@@ -1,10 +1,9 @@
 "use client";
 
-import { Button } from "@oku/ui";
+import { Button, HelpMark } from "@oku/ui";
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 import { useId, useState } from "react";
-import { HelpMark } from "@/components/help-mark";
 import { ShapeMark } from "@/components/quiz/shape-mark";
 import { SlideStage } from "@/components/slides";
 import type { LessonWorkspace } from "@/lib/lesson-studio";

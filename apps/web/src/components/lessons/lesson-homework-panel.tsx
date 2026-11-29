@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@oku/ui";
+import { Button, SaveButton } from "@oku/ui";
 import type { ReactElement } from "react";
 import { GradePill } from "@/components/lessons/grade-pill";
 import { PlusIcon } from "@/components/lessons/lesson-icons";
@@ -36,12 +36,6 @@ export const LessonHomeworkPanel = ({
   onSave,
 }: LessonHomeworkPanelProps): ReactElement => {
   const sharePath = `/play/${shareCode}/homework`;
-  const canSave = Boolean(onSave) && !readOnly && dirty && !saving;
-  const saveLabel = saving
-    ? "Saving…"
-    : justSaved && !dirty
-      ? "Saved"
-      : "Save homework";
 
   return (
     <div className="grid gap-5">
@@ -56,16 +50,14 @@ export const LessonHomeworkPanel = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h4 className="text-base font-semibold">Questions</h4>
         <div className="flex flex-wrap items-center gap-2">
-          {onSave ? (
-            <Button
-              variant={dirty ? "primary" : "secondary"}
-              size="sm"
-              disabled={!canSave}
-              onClick={onSave}
-            >
-              {saveLabel}
-            </Button>
-          ) : null}
+          <SaveButton
+            dirty={dirty}
+            saving={saving}
+            justSaved={justSaved}
+            idleLabel="Save homework"
+            readOnly={readOnly}
+            onSave={onSave}
+          />
           <Button
             variant="ghost"
             size="sm"

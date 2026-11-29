@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { FormEvent, ReactElement, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ContentsEditor } from "@/components/contents-editor";
+import dynamic from "next/dynamic";
 import {
   findPage,
   readingHref,
@@ -15,8 +15,14 @@ import {
   useBookOutline,
 } from "@/lib/book-outline";
 import type { BookOutline } from "@/lib/book-outline";
-import { pageLabel } from "@/lib/page-label";
+import { HEADING_INDENT } from "@/lib/heading-indent";
+import { pageLabel, pageStatusLabel } from "@/lib/page-label";
 import { useBookDetail } from "@/lib/use-book-detail";
+
+const ContentsEditor = dynamic(
+  () =>
+    import("@/components/contents-editor").then((mod) => mod.ContentsEditor),
+);
 
 interface RailLocation {
   bookId: string | null;
@@ -113,7 +119,7 @@ const PageRows = ({
             <span
               className={`ml-auto font-mono text-xs ${statusClass(page.status, active)}`.trim()}
             >
-              {page.status === "stored" ? "saved" : page.status}
+              {pageStatusLabel(page.status)}
             </span>
           </Link>
         </li>
@@ -281,7 +287,7 @@ export const LibraryRail = (): ReactElement => {
                               lang={data.book.language}
                               className="min-w-0 break-words"
                               style={{
-                                marginLeft: `${(unit.header.level - 1) * 0.75}rem`,
+                                marginLeft: `calc(${unit.header.level - 1} * ${HEADING_INDENT})`,
                               }}
                             >
                               {unit.header.title}
@@ -313,7 +319,7 @@ export const LibraryRail = (): ReactElement => {
                           lang={data.book.language}
                           className={`${rowClass(false)} items-baseline`}
                           style={{
-                            marginLeft: `${(entry.level - 1) * 0.75}rem`,
+                            marginLeft: `calc(${entry.level - 1} * ${HEADING_INDENT})`,
                           }}
                         >
                           <span className="min-w-0 break-words">{entry.title}</span>

@@ -3,7 +3,7 @@
 import type { ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
-interface HelpMarkProps {
+export interface HelpMarkProps {
   /** Name of the control, used in the button’s accessible name. */
   label: string;
   /**

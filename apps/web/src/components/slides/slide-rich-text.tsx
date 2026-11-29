@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, fieldClass } from "@oku/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@oku/ui/popover";
 import Link from "@tiptap/extension-link";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import { Table } from "@tiptap/extension-table";
@@ -12,7 +13,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { ReactElement } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "katex/dist/katex.min.css";
 
 export interface SlideRichTextProps {
@@ -81,16 +82,18 @@ const editorContentClass = (
 interface TableInsertPopoverProps {
   open: boolean;
   disabled: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   onInsert: (rows: number, cols: number) => void;
+  children: ReactElement;
 }
 
 const TableInsertPopover = ({
   open,
   disabled,
-  onClose,
+  onOpenChange,
   onInsert,
-}: TableInsertPopoverProps): ReactElement | null => {
+  children,
+}: TableInsertPopoverProps): ReactElement => {
   const [rows, setRows] = useState(2);
   const [cols, setCols] = useState(2);
 
@@ -100,67 +103,66 @@ const TableInsertPopover = ({
     setCols(2);
   }, [open]);
 
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-label="Insert table size"
-      className="absolute left-0 top-full z-20 mt-1 w-56 rounded-[var(--rounded-xs)] border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 shadow-md"
-    >
-      <div className="grid grid-cols-2 gap-2">
-        <label className="block text-xs text-[var(--text-secondary)]">
-          Rows
-          <input
-            type="number"
-            min={TABLE_SIZE_MIN}
-            max={TABLE_SIZE_MAX}
-            value={rows}
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild disabled={disabled}>
+        {children}
+      </PopoverTrigger>
+      <PopoverContent aria-label="Insert table size">
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block text-xs text-[var(--text-secondary)]">
+            Rows
+            <input
+              type="number"
+              min={TABLE_SIZE_MIN}
+              max={TABLE_SIZE_MAX}
+              value={rows}
+              disabled={disabled}
+              onChange={(event) =>
+                setRows(clampTableSize(Number(event.target.value), 2))
+              }
+              className={`${fieldClass} mt-1`}
+            />
+          </label>
+          <label className="block text-xs text-[var(--text-secondary)]">
+            Columns
+            <input
+              type="number"
+              min={TABLE_SIZE_MIN}
+              max={TABLE_SIZE_MAX}
+              value={cols}
+              disabled={disabled}
+              onChange={(event) =>
+                setCols(clampTableSize(Number(event.target.value), 2))
+              }
+              className={`${fieldClass} mt-1`}
+            />
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
             disabled={disabled}
-            onChange={(event) =>
-              setRows(clampTableSize(Number(event.target.value), 2))
-            }
-            className={`${fieldClass} mt-1`}
-          />
-        </label>
-        <label className="block text-xs text-[var(--text-secondary)]">
-          Columns
-          <input
-            type="number"
-            min={TABLE_SIZE_MIN}
-            max={TABLE_SIZE_MAX}
-            value={cols}
+            onClick={() => {
+              onInsert(rows, cols);
+              onOpenChange(false);
+            }}
+          >
+            Insert
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
             disabled={disabled}
-            onChange={(event) =>
-              setCols(clampTableSize(Number(event.target.value), 2))
-            }
-            className={`${fieldClass} mt-1`}
-          />
-        </label>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          disabled={disabled}
-          onClick={() => {
-            onInsert(rows, cols);
-            onClose();
-          }}
-        >
-          Insert
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={disabled}
-          onClick={onClose}
-        >
-          Cancel
-        </Button>
-      </div>
-    </div>
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 };
 
@@ -176,32 +178,12 @@ const SlideRichTextToolbar = ({
   compact,
 }: ToolbarProps): ReactElement => {
   const [tableMenuOpen, setTableMenuOpen] = useState(false);
-  const tableMenuRef = useRef<HTMLDivElement | null>(null);
-  const tableMenuId = useId();
 
   const inTable = useEditorState({
     editor,
     selector: ({ editor: current }) =>
       Boolean(current?.isActive("table")),
   });
-
-  useEffect(() => {
-    if (!tableMenuOpen) return undefined;
-    const onPointerDown = (event: MouseEvent): void => {
-      const node = tableMenuRef.current;
-      if (!node || node.contains(event.target as Node)) return;
-      setTableMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") setTableMenuOpen(false);
-    };
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [tableMenuOpen]);
 
   return (
     <div className="flex flex-wrap gap-1 border-b border-[var(--border-hairline)] px-2 py-1.5">
@@ -298,38 +280,32 @@ const SlideRichTextToolbar = ({
       </button>
       {!compact ? (
         <>
-          <div ref={tableMenuRef} className="relative">
+          <TableInsertPopover
+            open={tableMenuOpen}
+            disabled={disabled}
+            onOpenChange={setTableMenuOpen}
+            onInsert={(rows, cols) => {
+              editor
+                .chain()
+                .focus()
+                .insertTable({
+                  rows,
+                  cols,
+                  withHeaderRow: true,
+                })
+                .run();
+            }}
+          >
             <button
               type="button"
               className={toolbarButtonClass(
                 editor.isActive("table") || tableMenuOpen,
               )}
               disabled={disabled}
-              aria-expanded={tableMenuOpen}
-              aria-controls={tableMenuId}
-              onClick={() => setTableMenuOpen((open) => !open)}
             >
               Table
             </button>
-            <div id={tableMenuId}>
-              <TableInsertPopover
-                open={tableMenuOpen}
-                disabled={disabled}
-                onClose={() => setTableMenuOpen(false)}
-                onInsert={(rows, cols) => {
-                  editor
-                    .chain()
-                    .focus()
-                    .insertTable({
-                      rows,
-                      cols,
-                      withHeaderRow: true,
-                    })
-                    .run();
-                }}
-              />
-            </div>
-          </div>
+          </TableInsertPopover>
           {inTable ? (
             <>
               <span

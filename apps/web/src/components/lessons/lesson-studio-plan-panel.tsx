@@ -4,14 +4,14 @@ import {
   Button,
   ChevronDownIcon,
   ChevronUpIcon,
+  HelpMark,
+  SegmentedTabs,
   TrashIcon,
   fieldClass,
 } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { HelpMark } from "@/components/help-mark";
 import { PlusIcon } from "@/components/lessons/lesson-icons";
-import { SegmentedTabs } from "@/components/segmented-tabs";
 import type { LessonPlanBlock, LessonWorkspace } from "@/lib/lesson-studio";
 
 interface GrowingFieldProps {

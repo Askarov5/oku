@@ -9,6 +9,9 @@ import {
   CloseIcon,
 } from "@oku/ui";
 import type { KeyboardEvent, ReactElement } from "react";
+import { HEADING_INDENT } from "@/lib/heading-indent";
+
+export { HEADING_INDENT } from "@/lib/heading-indent";
 
 export interface TocDraftRow {
   key: string;
@@ -25,7 +28,14 @@ interface TocOutlineEditorProps {
   footer?: ReactElement;
 }
 
-const LEVEL_STEP = "0.75rem";
+export const DISCARD_WARNING = "Close without saving? Unsaved edits will be lost.";
+
+export const outlineSignature = (rows: TocDraftRow[]): string =>
+  rows
+    .map((row) => `${row.level}\t${row.title}\t${row.printedPage}`)
+    .join("\n");
+
+const LEVEL_STEP = HEADING_INDENT;
 const TITLE_INPUT =
   "min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] coarse:min-h-[44px] coarse:text-base";
 const PAGE_INPUT =

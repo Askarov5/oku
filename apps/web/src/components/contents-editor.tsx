@@ -6,11 +6,13 @@ import { Button, Notice, RefreshIcon } from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { AdminDialog } from "@/components/admin-dialog";
+import { AdminDialog } from "@oku/ui/dialog";
 import {
+  DISCARD_WARNING,
   TocOutlineEditor,
   entriesFromRows,
   nextTocKey,
+  outlineSignature,
   rowsFromEntries,
   type TocDraftRow,
 } from "@/components/toc-outline-editor";
@@ -45,13 +47,6 @@ const seedRows = (book: LibraryBook, outline: BookOutline): TocDraftRow[] => {
         : (outline.contents ?? []);
   return rowsFromEntries(source);
 };
-
-const outlineSignature = (rows: TocDraftRow[]): string =>
-  rows
-    .map((row) => `${row.level}\t${row.title}\t${row.printedPage}`)
-    .join("\n");
-
-const DISCARD_WARNING = "Close without saving? Unsaved edits will be lost.";
 
 /**
  * Edits the book's table of contents: indented list with level controls,
