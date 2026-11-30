@@ -9,10 +9,12 @@ import type { SpecialPageRole } from "@oku/shared-types";
 import {
   Button,
   Card,
+  Checkbox,
   ChevronDownIcon,
   HelpMark,
   LabeledField,
   Notice,
+  Select,
   fieldClass,
 } from "@oku/ui";
 import type { NoticeState } from "@oku/ui";
@@ -321,16 +323,15 @@ export const BookForm = ({
           label="Language"
           hint="The language of the printed pages. Text is transcribed, not translated."
         >
-          <select
-            className={FIELD}
+          <Select
+            className="mt-1"
             value={language}
-            onChange={(event) =>
-              setLanguage(event.target.value as "ky" | "ru")
-            }
-          >
-            <option value="ky">Kyrgyz</option>
-            <option value="ru">Russian</option>
-          </select>
+            options={[
+              { value: "ky", label: "Kyrgyz" },
+              { value: "ru", label: "Russian" },
+            ]}
+            onChange={(next) => setLanguage(next as "ky" | "ru")}
+          />
         </LabeledField>
         <LabeledField
           label="Year"
@@ -357,34 +358,28 @@ export const BookForm = ({
           onNewSubcategory={setNewSubcategory}
         />
         <div className="flex items-center justify-between gap-2 text-sm sm:col-span-2 lg:col-span-1">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--accent-primary)] coarse:size-6"
-              checked={schoolTextbook}
-              aria-describedby={schoolHintId}
-              onChange={(event) => setSchoolTextbook(event.target.checked)}
-            />
-            School textbook
-          </label>
+          <Checkbox
+            checked={schoolTextbook}
+            describedBy={schoolHintId}
+            label="School textbook"
+            onChange={setSchoolTextbook}
+          />
           <HelpMark label="School textbook" tooltipId={schoolHintId}>
             Turn on when this book is written for a school grade. A grade field appears so it can be filed with that year.
           </HelpMark>
         </div>
         {schoolTextbook ? (
           <LabeledField label="Grade">
-            <select
-              className={FIELD}
-              value={grade}
-              onChange={(event) => setGrade(event.target.value)}
+            <Select
+              className="mt-1"
+              value={String(grade)}
               required
-            >
-              {SCHOOL_GRADES.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
+              options={SCHOOL_GRADES.map((item) => ({
+                value: String(item),
+                label: String(item),
+              }))}
+              onChange={setGrade}
+            />
           </LabeledField>
         ) : null}
         {editing ? null : (

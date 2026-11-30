@@ -3,7 +3,18 @@
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 
-export const DropdownMenu = DropdownMenuPrimitive.Root;
+type DropdownMenuProps = ComponentPropsWithoutRef<
+  typeof DropdownMenuPrimitive.Root
+>;
+
+/** Non-modal by default so opening the menu does not hide the page scrollbar. */
+export const DropdownMenu = ({
+  modal = false,
+  ...props
+}: DropdownMenuProps): ReactElement => (
+  <DropdownMenuPrimitive.Root modal={modal} {...props} />
+);
+
 export const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 
 export interface DropdownMenuContentProps

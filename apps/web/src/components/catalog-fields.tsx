@@ -1,6 +1,6 @@
 "use client";
 
-import { LabeledField, fieldClass } from "@oku/ui";
+import { LabeledField, Select, fieldClass, type SelectOption } from "@oku/ui";
 import type { ReactElement } from "react";
 import type { Category } from "@/lib/catalog";
 
@@ -42,22 +42,26 @@ export const CatalogFields = ({
     onNewSubcategory?.("");
   };
 
+  const categoryOptions: SelectOption[] = [
+    ...(required ? [] : [{ value: "", label: emptyLabel }]),
+    ...categories.map((item) => ({ value: item.id, label: item.name })),
+  ];
+  const subcategoryOptions: SelectOption[] = [
+    { value: "", label: required ? "Choose a division" : emptyLabel },
+    ...divisions.map((division) => ({ value: division.id, label: division.name })),
+    ...(allowNewSubcategory ? [{ value: "new", label: "Add a division…" }] : []),
+  ];
+
   return (
     <>
       <LabeledField label="Category">
-        <select
-          className={controlClass}
+        <Select
+          className="mt-1"
           value={value.categoryId}
           required={required}
-          onChange={(event) => chooseCategory(event.target.value)}
-        >
-          {required ? null : <option value="">{emptyLabel}</option>}
-          {categories.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          options={categoryOptions}
+          onChange={chooseCategory}
+        />
       </LabeledField>
       {showSubcategory ? (
         <LabeledField
@@ -68,22 +72,15 @@ export const CatalogFields = ({
               : undefined
           }
         >
-          <select
-            className={controlClass}
+          <Select
+            className="mt-1"
             value={value.subcategoryId}
             required={required}
-            onChange={(event) =>
-              onChange({ categoryId: value.categoryId, subcategoryId: event.target.value })
+            options={subcategoryOptions}
+            onChange={(subcategoryId) =>
+              onChange({ categoryId: value.categoryId, subcategoryId })
             }
-          >
-            <option value="">{required ? "Choose a division" : emptyLabel}</option>
-            {divisions.map((division) => (
-              <option key={division.id} value={division.id}>
-                {division.name}
-              </option>
-            ))}
-            {allowNewSubcategory ? <option value="new">Add a division…</option> : null}
-          </select>
+          />
         </LabeledField>
       ) : null}
       {allowNewSubcategory && value.subcategoryId === "new" ? (

@@ -6,6 +6,7 @@ import {
   ChevronUpIcon,
   HelpMark,
   SaveButton,
+  Select,
   TrashIcon,
   fieldClass,
 } from "@oku/ui";
@@ -201,23 +202,24 @@ export const SlideInspector = ({
                 />
               </label>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-sm">
-                  Placement
-                  <select
+                <div className="grid gap-1 text-sm">
+                  <label htmlFor="slide-placement-select">Placement</label>
+                  <Select
+                    id="slide-placement-select"
                     value={activeSlide.placement}
                     disabled={readOnly}
-                    onChange={(event) =>
+                    options={[
+                      { value: "full", label: "Full slide" },
+                      { value: "panel", label: "Beside the title" },
+                    ]}
+                    onChange={(placement) =>
                       updateSlide({
                         ...activeSlide,
-                        placement: event.target.value === "panel" ? "panel" : "full",
+                        placement: placement === "panel" ? "panel" : "full",
                       })
                     }
-                    className={fieldClass}
-                  >
-                    <option value="full">Full slide</option>
-                    <option value="panel">Beside the title</option>
-                  </select>
-                </label>
+                  />
+                </div>
                 {(() => {
                   const playback = materials.find(
                     (item) => item.materialId === activeSlide.materialId,
@@ -249,20 +251,16 @@ export const SlideInspector = ({
             >
               Layout
             </label>
-            <select
+            <Select
               id="slide-layout-select"
+              className="mt-1"
               value={activeSlide.layout}
-              onChange={(event) =>
-                onChangeLayout(event.target.value as SlideLayout)
-              }
-              className={`${fieldClass} mt-1`}
-            >
-              {SLIDE_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {SLIDE_LAYOUT_LABELS[layout]}
-                </option>
-              ))}
-            </select>
+              options={SLIDE_LAYOUTS.map((layout) => ({
+                value: layout,
+                label: SLIDE_LAYOUT_LABELS[layout],
+              }))}
+              onChange={(layout) => onChangeLayout(layout as SlideLayout)}
+            />
           </div>
           )}
 

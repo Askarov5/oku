@@ -13,29 +13,38 @@ export interface LabeledFieldProps {
   label: string;
   /** Shown beside the label only when it adds a rule the label does not already state. */
   hint?: string;
+  /** Shown under the control and announced with it. */
+  error?: string;
   children: ReactNode;
   className?: string;
+}
+
+interface FieldControlProps {
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }
 
 /** Label with optional HelpMark, wiring htmlFor and aria-describedby onto the control. */
 export const LabeledField = ({
   label,
   hint,
+  error,
   children,
   className = "",
 }: LabeledFieldProps): ReactElement => {
   const fieldId = useId();
   const hintId = useId();
-  const control = isValidElement<{
-    id?: string;
-    "aria-describedby"?: string;
-  }>(children)
-    ? cloneElement(
-        children,
-        hint
-          ? { id: fieldId, "aria-describedby": hintId }
-          : { id: fieldId },
-      )
+  const errorId = useId();
+  const describedBy = [hint ? hintId : undefined, error ? errorId : undefined]
+    .filter((id): id is string => id !== undefined)
+    .join(" ");
+  const control = isValidElement<FieldControlProps>(children)
+    ? cloneElement(children, {
+        id: fieldId,
+        ...(describedBy ? { "aria-describedby": describedBy } : {}),
+        ...(error ? { "aria-invalid": true } : {}),
+      })
     : children;
   return (
     <div className={`text-sm ${className}`}>
@@ -48,6 +57,11 @@ export const LabeledField = ({
         ) : null}
       </span>
       {control}
+      {error ? (
+        <p id={errorId} className="mt-1 text-xs text-[var(--accent-primary)]">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 };

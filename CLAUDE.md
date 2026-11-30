@@ -123,6 +123,9 @@ cd services/ai-worker; .\.venv\Scripts\pytest -q
 
 # everything Turbo knows how to test
 pnpm test
+
+# coverage for the web app, @oku/ui, and shared-types (does not replace pnpm test)
+pnpm test:coverage
 ```
 
 `@oku/db` and `@oku/ui` have no unit-test script. For those, run `pnpm --filter @oku/db lint` or `pnpm --filter @oku/ui lint` (both are `tsc --noEmit`) and the web tests that consume the change.

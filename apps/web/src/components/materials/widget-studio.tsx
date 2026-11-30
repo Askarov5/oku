@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Notice, fieldClass } from "@oku/ui";
+import { Button, Notice, Select, fieldClass } from "@oku/ui";
 import type { FormEvent, ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ModelSelect } from "@/components/model-select";
@@ -463,45 +463,42 @@ export const WidgetStudio = ({
                 />
               </MaterialField>
               <MaterialField label="Template">
-                <select
+                <Select
                   value={facts.kind}
-                  onChange={(event) =>
-                    patchFacts({ kind: event.target.value as WidgetTemplateKind })
+                  className="font-normal"
+                  options={WIDGET_TEMPLATE_KINDS.map((item) => ({
+                    value: item,
+                    label: MATERIAL_KIND_LABELS[item],
+                  }))}
+                  onChange={(kind) =>
+                    patchFacts({ kind: kind as WidgetTemplateKind })
                   }
-                  className={`${fieldClass} font-normal`}
-                >
-                  {WIDGET_TEMPLATE_KINDS.map((item) => (
-                    <option key={item} value={item}>
-                      {MATERIAL_KIND_LABELS[item]}
-                    </option>
-                  ))}
-                </select>
+                />
               </MaterialField>
               <MaterialField label="Style">
-                <select
+                <Select
                   value={facts.style}
-                  onChange={(event) =>
-                    patchFacts({ style: event.target.value as WidgetStyleId })
+                  className="font-normal"
+                  options={WIDGET_STYLE_IDS.map((item) => ({
+                    value: item,
+                    label: WIDGET_STYLE_LABELS[item],
+                  }))}
+                  onChange={(style) =>
+                    patchFacts({ style: style as WidgetStyleId })
                   }
-                  className={`${fieldClass} font-normal`}
-                >
-                  {WIDGET_STYLE_IDS.map((item) => (
-                    <option key={item} value={item}>
-                      {WIDGET_STYLE_LABELS[item]}
-                    </option>
-                  ))}
-                </select>
+                />
               </MaterialField>
               <MaterialField label="Language">
-                <select
+                <Select
                   value={facts.language}
-                  onChange={(event) => patchFacts({ language: event.target.value })}
-                  className={`${fieldClass} font-normal`}
-                >
-                  <option value="en">English</option>
-                  <option value="ru">Russian</option>
-                  <option value="ky">Kyrgyz</option>
-                </select>
+                  className="font-normal"
+                  options={[
+                    { value: "en", label: "English" },
+                    { value: "ru", label: "Russian" },
+                    { value: "ky", label: "Kyrgyz" },
+                  ]}
+                  onChange={(language) => patchFacts({ language })}
+                />
               </MaterialField>
               <MaterialField label="Grade">
                 <input

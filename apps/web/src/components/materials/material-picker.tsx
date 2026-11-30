@@ -1,6 +1,6 @@
 "use client";
 
-import { fieldClass } from "@oku/ui";
+import { Select, fieldClass } from "@oku/ui";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import {
@@ -107,21 +107,18 @@ export const MaterialPicker = ({
           autoFocus={autoFocusSearch}
           className={fieldClass}
         />
-        <select
+        <Select
           aria-label="Material kind"
           value={kind}
-          onChange={(event) =>
-            setKind(event.target.value as TeachingMaterialKind | "")
-          }
-          className={fieldClass}
-        >
-          <option value="">All kinds</option>
-          {TEACHING_MATERIAL_KINDS.map((item) => (
-            <option key={item} value={item}>
-              {MATERIAL_KIND_LABELS[item]}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "All kinds" },
+            ...TEACHING_MATERIAL_KINDS.map((item) => ({
+              value: item,
+              label: MATERIAL_KIND_LABELS[item],
+            })),
+          ]}
+          onChange={(next) => setKind(next as TeachingMaterialKind | "")}
+        />
       </div>
       <p aria-live="polite" className="text-sm text-[var(--text-secondary)]">
         {status}

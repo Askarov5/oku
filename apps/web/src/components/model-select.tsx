@@ -1,7 +1,8 @@
 "use client";
 
-import { Notice, fieldClass } from "@oku/ui";
+import { Notice, Select, type SelectGroup } from "@oku/ui";
 import type { ReactElement } from "react";
+import { useId } from "react";
 import {
   providerLabel,
   PROVIDERS,
@@ -31,6 +32,17 @@ const groupsFor = (
     return group.length === 0 ? [] : [{ provider, options: group }];
   });
 
+const toGroups = (
+  options: ModelOption[],
+): SelectGroup[] =>
+  groupsFor(options).map((group) => ({
+    label: providerLabel(group.provider),
+    options: group.options.map((option) => ({
+      value: option.id,
+      label: option.label,
+    })),
+  }));
+
 /** Provider-grouped model picker shared by extraction and lesson generate flows. */
 export const ModelSelect = ({
   options,
@@ -40,41 +52,35 @@ export const ModelSelect = ({
   disabled = false,
   requireChoice = true,
   className = "block text-sm",
-  selectClassName = `${fieldClass} mt-1.5 font-mono`,
+  selectClassName = "mt-1.5 font-mono",
   onChange,
-}: ModelSelectProps): ReactElement => (
-  <>
-    <label className={className}>
-      <span className="font-medium">Model</span>
-      <select
-        className={selectClassName}
-        value={value}
-        disabled={disabled || loading}
-        required
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {loading ? <option value="">Loading…</option> : null}
-        {!loading && requireChoice ? (
-          <option value="" disabled>
-            Choose a model
-          </option>
-        ) : null}
-        {groupsFor(options).map((group) => (
-          <optgroup key={group.provider} label={providerLabel(group.provider)}>
-            {group.options.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-    </label>
-    {!loading && !listed ? (
-      <Notice>
-        Google&apos;s model list could not be loaded, so only a few known models
-        are shown.
-      </Notice>
-    ) : null}
-  </>
-);
+}: ModelSelectProps): ReactElement => {
+  const selectId = useId();
+  return (
+    <>
+      <div className={className}>
+        <label htmlFor={selectId} className="font-medium">
+          Model
+        </label>
+        <Select
+          id={selectId}
+          className={selectClassName}
+          value={value}
+          disabled={disabled || loading}
+          required
+          placeholder={
+            loading ? "Loading…" : requireChoice ? "Choose a model" : undefined
+          }
+          groups={loading ? undefined : toGroups(options)}
+          onChange={onChange}
+        />
+      </div>
+      {!loading && !listed ? (
+        <Notice>
+          Google&apos;s model list could not be loaded, so only a few known models
+          are shown.
+        </Notice>
+      ) : null}
+    </>
+  );
+};

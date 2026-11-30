@@ -10,9 +10,11 @@ const nextConfig: NextConfig = {
     agentUpgrade: "latest",
     optimizePackageImports: [
       "@oku/ui",
+      "@radix-ui/react-checkbox",
       "@radix-ui/react-dialog",
       "@radix-ui/react-dropdown-menu",
       "@radix-ui/react-popover",
+      "@radix-ui/react-select",
     ],
     serverActions: {
       bodySizeLimit: "50mb",
